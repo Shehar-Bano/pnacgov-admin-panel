@@ -112,7 +112,7 @@ class ApplicationFormController extends Controller
 
         $schema = json_decode($validated['form_schema'], true);
 
-        if (!$this->isValidFormSchema($schema)) {
+        if (! $this->isValidFormSchema($schema)) {
             back()->withInput()->with('error', 'Please add at least one section with one valid field.')->throwResponse();
         }
 
@@ -123,12 +123,12 @@ class ApplicationFormController extends Controller
 
     private function isValidFormSchema(?array $schema): bool
     {
-        if (!isset($schema['sections']) || !is_array($schema['sections']) || count($schema['sections']) === 0) {
+        if (! isset($schema['sections']) || ! is_array($schema['sections']) || count($schema['sections']) === 0) {
             return false;
         }
 
         foreach ($schema['sections'] as $section) {
-            if (empty($section['title']) || empty($section['fields']) || !is_array($section['fields'])) {
+            if (empty($section['title']) || empty($section['fields']) || ! is_array($section['fields'])) {
                 return false;
             }
 
@@ -156,7 +156,7 @@ class ApplicationFormController extends Controller
                 })
                 ->exists()
         ) {
-            $slug = $originalSlug . '-' . $count;
+            $slug = $originalSlug.'-'.$count;
             $count++;
         }
 

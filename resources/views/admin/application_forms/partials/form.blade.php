@@ -69,19 +69,25 @@
 <input type="hidden" name="form_schema" id="form_schema">
 
 <div class="row">
-    <div class="col-lg-8">
+    <div class="col-lg-12">
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">{{ $applicationForm ? 'Edit Application Form' : 'Create Application Form' }}</h3>
             </div>
             <div class="card-body">
                 <div class="row">
-                    <div class="col-md-6">
+                    <div class="col-md-12">
                         <div class="form-group">
                             <label>Application Name <span class="text-danger">*</span></label>
-                            <input type="text" name="application_name"
-                                value="{{ old('application_name', optional($applicationForm)->application_name) }}"
-                                class="form-control" required>
+                            <select name="application_name" class="form-control" required>
+                                <option value="">Select Application Name</option>
+                                @foreach (\App\Models\Scheme::select('scheme_name')->distinct()->orderBy('scheme_name')->get() as $scheme)
+                                    <option value="{{ $scheme->scheme_name }}"
+                                        {{ old('application_name', optional($applicationForm)->application_name) == $scheme->scheme_name ? 'selected' : '' }}>
+                                        {{ $scheme->scheme_name }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -97,12 +103,12 @@
                             </select>
                         </div>
                     </div>
-                    <div class="col-md-12">
+                    {{-- <div class="col-md-12">
                         <div class="form-group">
                             <label>Description</label>
                             <textarea name="description" rows="3" class="form-control">{{ old('description', optional($applicationForm)->description) }}</textarea>
                         </div>
-                    </div>
+                    </div> --}}
                 </div>
 
                 <hr>
@@ -122,7 +128,7 @@
         </div>
     </div>
 
-    <div class="col-lg-4">
+    {{-- <div class="col-lg-4">
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">JSON Preview</h3>
@@ -131,7 +137,7 @@
                 <pre id="jsonPreview" class="bg-light border p-2 mb-0"></pre>
             </div>
         </div>
-    </div>
+    </div> --}}
 </div>
 
 @section('script')
@@ -180,13 +186,14 @@
                     '</div>' +
                     '</div>' +
                     '<div class="row">' +
-                    '<div class="col-md-6">' +
+                    '<div class="col-md-12">' +
                     '<div class="form-group">' +
                     '<label>Label <span class="text-danger">*</span></label>' +
                     '<input type="text" class="form-control field-label" value="' + escapeHtml(field.label) +
                     '" required>' +
                     '</div>' +
                     '</div>' +
+                    /*
                     '<div class="col-md-6">' +
                     '<div class="form-group">' +
                     '<label>Field Name <span class="text-danger">*</span></label>' +
@@ -236,6 +243,7 @@
                     '<label class="form-check-label">Required</label>' +
                     '</div>' +
                     '</div>' +
+                    */
                     '</div>' +
                     '</div>';
             }
@@ -293,23 +301,26 @@
 
                     $section.find('.form-builder-field').each(function() {
                         var $field = $(this);
-                        var options = $field.find('.field-options').val()
+                        var label = $field.find('.field-label').val() || '';
+                        var optionsVal = $field.find('.field-options').val() || '';
+                        var options = optionsVal ? optionsVal
                             .split(/\r?\n/)
                             .map(function(option) {
                                 return option.trim();
                             })
                             .filter(function(option) {
                                 return option.length > 0;
-                            });
+                            }) : [];
 
                         section.fields.push({
-                            label: $field.find('.field-label').val(),
-                            name: $field.find('.field-name').val(),
-                            type: $field.find('.field-type').val(),
-                            placeholder: $field.find('.field-placeholder').val(),
-                            required: $field.find('.field-required').is(':checked'),
-                            default_value: $field.find('.field-default').val(),
-                            validation: $field.find('.field-validation').val(),
+                            label: label,
+                            name: $field.find('.field-name').val() || slugName(label),
+                            type: $field.find('.field-type').val() || 'text',
+                            placeholder: $field.find('.field-placeholder').val() || '',
+                            required: $field.find('.field-required').is(':checked') ||
+                                false,
+                            default_value: $field.find('.field-default').val() || '',
+                            validation: $field.find('.field-validation').val() || '',
                             options: options
                         });
                     });
@@ -368,7 +379,7 @@
             $('#sectionsWrapper').on('input change', 'input, select, textarea', function() {
                 if ($(this).hasClass('field-label')) {
                     var $name = $(this).closest('.form-builder-field').find('.field-name');
-                    if (!$name.val()) {
+                    if ($name.length && !$name.val()) {
                         $name.val(slugName($(this).val()));
                     }
                 }
