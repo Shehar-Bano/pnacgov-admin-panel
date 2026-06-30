@@ -267,6 +267,26 @@
                 </li>
                 @endcan
 
+                @can('view application forms')
+                <li class="nav-item">
+                    <a href="#" class="nav-link {{ request()->is('application-forms*') ? 'active' : '' }}">
+                        <i class="nav-icon fa-solid fa-table text-sm"></i>
+                        <p>
+                            Application Forms
+                            <i class="fas fa-angle-left right"></i>
+                        </p>
+                    </a>
+                    <ul class="nav nav-treeview">
+                        <li class="nav-item">
+                            <a href="{{ route('application-forms.index') }}" class="nav-link {{ request()->is('application-forms*') ? 'active' : '' }}">
+                                <i class="far fa-circle nav-icon"></i>
+                                <p>Application Forms</p>
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+                @endcan
+
                 @can('view assessor')
                 <li class="nav-item">
                     <a href="#" class="nav-link {{ request()->is('all-assessor*') ? 'active' : '' }}">

@@ -14,6 +14,10 @@ class PermissionSeeder extends Seeder
             'create Application',
             'edit Application',
             'delete Application',
+            'view application forms',
+            'create application forms',
+            'edit application forms',
+            'delete application forms',
         ];
 
         foreach ($permissions as $permission) {

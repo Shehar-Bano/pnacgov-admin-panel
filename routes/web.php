@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\admin\AgendaController;
 use App\Http\Controllers\admin\ApplicationController;
+use App\Http\Controllers\admin\ApplicationFormController;
 use App\Http\Controllers\admin\AssessmentController;
 use App\Http\Controllers\admin\AssessmentTypeController;
 use App\Http\Controllers\admin\AssessorController;
@@ -154,6 +155,7 @@ Route::middleware('auth')->group(function () {
     // CAB Cycle
     Route::resource('cab-cycle', CABCycleController::class);
     Route::resource('assessment-type', AssessmentTypeController::class);
+    Route::resource('application-forms', ApplicationFormController::class);
 
     Route::controller(AssessmentController::class)->prefix('assessment')->as('assessment.')->group(function () {
         // Route::get('index', 'indexAssessmentPlan')->name('index_specific');
