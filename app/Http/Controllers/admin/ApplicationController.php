@@ -1,0 +1,636 @@
+<?php
+
+namespace App\Http\Controllers\admin;
+
+use App\Factories\ScopeFactory;
+use App\Factories\ScopeFetcher;
+use App\Http\Controllers\Controller;
+use App\Models\ApplicationForLab;
+use App\Models\ApplicationStatus;
+use App\Models\ApplicationTransfer;
+use App\Models\AssessmentPlan;
+use App\Models\CertificationBody;
+use App\Models\CertificationDeclaration;
+use App\Models\CertificationEmployee;
+use App\Models\CertificationGeneral;
+use App\Models\CertificationScope;
+use App\Models\Document;
+use App\Models\DocumentDetail;
+use App\Models\HalalCertificationBody;
+use App\Models\InspectionBody;
+use App\Models\MedicalLaboratory;
+use App\Models\MessageToCab;
+use App\Models\PersonnelCertification;
+use App\Models\ProductCertification;
+use App\Models\ProficiencyTesting;
+use App\Models\Role;
+use App\Models\User;
+use App\Models\Scheme;
+use App\Models\UserAccount;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Http\Request;
+use Illuminate\Routing\MiddlewareNameResolver;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
+use Barryvdh\DomPDF\Facade\Pdf;
+
+
+class ApplicationController extends Controller
+{
+
+    public function __construct()
+    {
+        $this->middleware('permission:view application')->only(['applicationIndex']);
+        // $this->middleware('permission:forward application')->only(['categoryFilter']);
+        $this->middleware('permission:view application')->only(['categoryFilter']);
+        // $this->middleware(['permission:view Application'])->only(['applicationIndex']);
+        // $this->middleware('permission:delete Application')->only(['applicationDestroy']);
+    }
+
+
+    public function applicationIndex()
+    {
+        $schemes = Scheme::all();
+        // dd($schemes);
+        $user = Auth::user();
+        $pendingCount = 0;
+        $approvalCount = 0;
+        $userRole = auth()->user()->role_id;
+
+        $assessmentPlans = AssessmentPlan::with([
+            'latestTransfers',
+            'assessmentType',
+            'cabCycle',
+            'general',
+            'assesssorUser'
+        ])->get()->filter(function ($assessment) use ($userRole, &$approvalCount) {
+            $transfer = $assessment->latestTransfers;
+
+            if ($transfer && $transfer->to_role === $userRole) {
+                if ($assessment->general && $assessment->status === 0) {
+                    $approvalCount++;
+                }
+                return true;
+            }
+
+            return false;
+        });
+        // dd($approvalCount);
+
+        if ($user->role_id == 'superadmin' || $user->role_id == 'QMR') {
+            $certifications = CertificationGeneral::withWhereHas('declaration', function ($query) {
+                $query->where('status', 'submited');
+            })->get();
+        } else {
+
+
+            $userId = auth()->id();
+
+            $certifications = CertificationGeneral::with([
+                'latestTransfers',
+                'declaration' => function ($query) {
+                    $query->where('status', 'submited');
+                }
+            ])->get()->filter(function ($certification) use ($userId, &$pendingCount) {
+                $transfer = $certification->latestTransfers;
+
+                if (!$transfer) {
+                    return false;
+                }
+
+                // ✅ Check if this application was assigned to the current logged-in user
+                if ($transfer->user_id != $userId) {
+                    return false;
+                }
+
+                // ✅ You can now apply further checks if needed
+                if ($transfer->type === 'mark' && $certification->status === 'Pending') {
+                    $pendingCount++;
+                }
+
+                return true;
+            });
+
+
+            // $certifications = CertificationGeneral::with([
+            //     'latestTransfers',
+            //     'declaration' => function ($query) {
+            //         $query->where('status', 'submited');
+            //     }
+            // ])->get()->filter(function ($certification) use ($userRole) {
+            //     $transfer = $certification->latestTransfers;
+
+            //     if (!$transfer) {
+            //         return false;
+            //     }
+
+            //     if ($transfer->type === 'transfer') {
+            //         return $transfer->to_role == $userRole;
+            //     }
+
+            //     if ($transfer->type === 'mark') {
+            //         return $transfer->to_role == $userRole || $transfer->from_role == $userRole;
+            //     }
+
+            //     return false;
+            // });
+        }
+        $categoryCounts = $certifications->groupBy('category')->map->count();
+        // dd($testingCount);
+
+        return view('admin.application.index', compact('schemes', 'certifications', 'user', 'pendingCount', 'approvalCount', 'categoryCounts'));
+    }
+
+
+    public function applicationShow($id, $category)
+    {
+        $labCategories = ['Testing', 'Calibration', 'Testing Calibration Laboratoies'];
+        $isLabCategoryFromUrl = in_array($category, $labCategories, true);
+
+        // Primary flow: route id represents certification_generals.id
+        $application = CertificationGeneral::with(['applicationStatus', 'labApplication'])->find($id);
+        $labApplication = null;
+
+        // Backward compatibility: old links may pass application_for_labs.id
+        if (!$application && $isLabCategoryFromUrl) {
+            $labById = ApplicationForLab::with('certificationGeneral.applicationStatus')->findOrFail($id);
+            $application = $labById->certificationGeneral;
+            $labApplication = $labById;
+        }
+
+        if (!$application) {
+            abort(404);
+        }
+
+        $labApplication = $labApplication ?: $application->labApplication;
+        $effectiveCategory = $application->category ?? $category;
+        $category = $effectiveCategory;
+        $isLabApplication = in_array($effectiveCategory, $labCategories, true);
+
+        $data = array_merge(
+            [
+                'employees' => collect(),
+                'documents' => collect(),
+            ],
+            ScopeFetcher::getAllByGeneralId($application->id)
+        );
+
+        $scopes = ScopeFetcher::getScopesByCategory($effectiveCategory, $application->id);
+        $declarations = CertificationDeclaration::where('certification_general_id', $application->id)->get();
+        $general = $application;
+
+
+        $schemes = Scheme::all();
+        $user = auth()->user();
+        $messages = MessageToCab::with('userAccount')->get();
+
+        return view('admin.application.certification.show', compact(
+            'application',
+            'general',
+            'labApplication',
+            'messages',
+            'user',
+            'category'
+        ));
+        // return view('admin.application.show', compact('application', 'certification', 'medical', 'inspection', 'halal', 'proficiency', 'product', 'personnel', 'scheme_name', 'document', 'user', 'messages', 'schemes'));
+    }
+
+
+    public function applicationUpdate(Request $request, $id)
+    {
+
+        if ($request->category == 'Testing' || $request->category == 'Calibration' || $request->category == 'Testing Calibration Laboratoies') {
+            $applicationData = $request->only((new ApplicationForLab)->getFillable());
+            $applicationData['user_id'] = auth()->user()->id;
+            $application = ApplicationForLab::where('id', $id)->update($applicationData);
+        } elseif ($request->category == 'Certification Bodies') {
+
+            $certificationData = $request->only((new CertificationBody)->getFillable());
+            $certificationData['user_id'] = auth()->user()->id;
+            $certification = CertificationBody::where('id', $id)->update($certificationData);
+        } elseif ($request->category == 'Medical Laboratories') {
+
+            $certificationData = $request->only((new MedicalLaboratory)->getFillable());
+            $certificationData['user_id'] = auth()->user()->id;
+            $certification = MedicalLaboratory::where('id', $id)->update($certificationData);
+        } elseif ($request->category == 'Inspection Bodies') {
+
+            $certificationData = $request->only((new InspectionBody)->getFillable());
+            $certificationData['user_id'] = auth()->user()->id;
+            $certification = InspectionBody::where('id', $id)->update($certificationData);
+        } elseif ($request->category == 'Halal Certification Bodies') {
+
+            $halalData = $request->only((new HalalCertificationBody)->getFillable());
+            $halalData['user_id'] = auth()->user()->id;
+            $halal = HalalCertificationBody::where('id', $id)->update($halalData);
+        } elseif ($request->category == 'Proficiency Testing Provider') {
+
+            $ProficiencyData = $request->only((new ProficiencyTesting)->getFillable());
+            $ProficiencyData['user_id'] = auth()->user()->id;
+            $Proficiency = ProficiencyTesting::where('id', $id)->update($ProficiencyData);
+        } elseif ($request->category == 'Product Certification Bodies') {
+
+            $ProductData = $request->only((new ProductCertification)->getFillable());
+            $ProductData['user_id'] = auth()->user()->id;
+            $Product = ProductCertification::where('id', $id)->update($ProductData);
+        } elseif ($request->category == 'Personnel Certification Bodies') {
+
+            $PersonnelData = $request->only((new PersonnelCertification)->getFillable());
+            $Personnel = PersonnelCertification::where('id', $id)->update($PersonnelData);
+        } else {
+            dd('Not Found');
+        }
+
+        return to_route('application.index')->with('success', 'Application Updated Successfully');
+    }
+
+    public function applicationDestroy($id, $category)
+    {
+
+        // dd($id);
+        if ($category == 'Testing' || $category == 'Calibration' || $category == 'Testing Calibration Laboratoies') {
+            $application = ApplicationForLab::find($id);
+            $application->delete();
+        } elseif ($category == 'Certification Bodies') {
+
+            $certification = CertificationBody::find($id);
+            $certification->delete();
+        } elseif ($category == 'Medical Laboratories') {
+            $medical = MedicalLaboratory::find($id);
+            $medical->delete();
+        } elseif ($category == 'Inspection Bodies') {
+            $inspection = InspectionBody::find($id);
+            $inspection->delete();
+        } elseif ($category == 'Halal Certification Bodies') {
+            $halal = HalalCertificationBody::find($id);
+            $halal->delete();
+        } elseif ($category == 'Proficiency Testing Provider') {
+            $proficiency = ProficiencyTesting::find($id);
+            $proficiency->delete();
+        } elseif ($category == 'Product Certification Bodies') {
+            $product = ProductCertification::find($id);
+            $product->delete();
+        } elseif ($category == 'Personnel Certification Bodies') {
+            $personnel = PersonnelCertification::find($id);
+            $personnel->delete();
+        } else {
+            dd('Not Found');
+        }
+
+        return to_route('application.index')->with('success', 'Application Deleted Successfully');
+    }
+
+
+    public function categoryFilter(Request $request, $category)
+    {
+        $schemes = Scheme::all();
+        $user = auth()->user();
+        $userRole = $user->role_id;
+        $pendingCount = 0;
+
+        $application = $request->application ?? null;
+        $categoryFilter = $request->category ?? null;
+
+        if ($userRole == 'superadmin' || $userRole == 'QMR') {
+            $generalApplications = CertificationGeneral::withWhereHas('declaration', function ($query) {
+                $query->where('status', 'submited');
+            });
+
+            if ($application && $application !== 'All Application') {
+                $generalApplications->where('application', $application);
+            }
+
+            if ($category && $category !== 'All Application' && $category !== 'Pending' && $category !== 'all') {
+                $generalApplications->where('category', $category);
+            }
+
+            $generalApplications = $generalApplications->get();
+            $labApplications = ApplicationForLab::with('certificationGeneral')->get()->filter(
+                function ($lab) use ($category, $application) {
+                    $general = $lab->certificationGeneral;
+                    $effectiveCategory = $general->category ?? $lab->category;
+                    $effectiveStatus = $general->status ?? null;
+                    $effectiveApplication = $general->application ?? null;
+
+                    if ($category === 'Pending' && $effectiveStatus && $effectiveStatus !== 'Pending') {
+                        return false;
+                    }
+
+                    if ($category && $category !== 'All Application' && $category !== 'Pending' && $category !== 'all' && $effectiveCategory !== $category) {
+                        return false;
+                    }
+
+                    if ($application && $application !== 'All Application' && $effectiveApplication && $effectiveApplication !== $application) {
+                        return false;
+                    }
+
+                    return true;
+                }
+            );
+        } else {
+            $generalApplications = CertificationGeneral::with([
+                'latestTransfers',
+                'declaration' => function ($query) {
+                    $query->where('status', 'submited');
+                }
+            ])
+                ->get()
+                ->filter(function ($certification) use ($userRole, $application, $categoryFilter, &$pendingCount) {
+                    $transfer = $certification->latestTransfers;
+                    if (!$transfer) return false;
+
+                    $hasAccess = false;
+
+                    if ($transfer->type === 'transfer') {
+                        $hasAccess = $transfer->to_role == $userRole;
+                    } elseif ($transfer->type === 'mark') {
+                        $hasAccess = $transfer->to_role == $userRole || $transfer->from_role == $userRole;
+
+                        if ($hasAccess && $certification->status === 'Pending') {
+                            $pendingCount++;
+                        }
+                    }
+
+                    if ($hasAccess) {
+                        if ($application && $application !== 'All Application' && $certification->application !== $application) {
+                            return false;
+                        }
+
+                        if ($categoryFilter && $categoryFilter !== 'All Application' && $categoryFilter !== 'Pending' && $certification->category !== $categoryFilter) {
+                            return false;
+                        }
+
+                        return true;
+                    }
+
+                    return false;
+                });
+
+            $labApplications = ApplicationForLab::with('certificationGeneral.latestTransfers')
+                ->get()
+                ->filter(function ($lab) use ($userRole, $application, $categoryFilter) {
+                    $general = $lab->certificationGeneral;
+                    if (!$general || !$general->latestTransfers) {
+                        return false;
+                    }
+
+                    $transfer = $general->latestTransfers;
+                    $hasAccess = false;
+
+                    if ($transfer->type === 'transfer') {
+                        $hasAccess = $transfer->to_role == $userRole;
+                    } elseif ($transfer->type === 'mark') {
+                        $hasAccess = $transfer->to_role == $userRole || $transfer->from_role == $userRole;
+                    }
+
+                    if (!$hasAccess) {
+                        return false;
+                    }
+
+                    if ($application && $application !== 'All Application' && $general->application !== $application) {
+                        return false;
+                    }
+
+                    if ($categoryFilter && $categoryFilter !== 'All Application' && $categoryFilter !== 'Pending' && $general->category !== $categoryFilter) {
+                        return false;
+                    }
+
+                    return true;
+                });
+        }
+
+        $normalizedGenerals = collect($generalApplications)->map(function ($item) {
+            return (object) [
+                'id' => $item->id,
+                'detail_id' => $item->id,
+                'source_type' => 'general',
+                'cab_name' => $item->cab_name,
+                'address' => $item->address,
+                'telephone' => $item->telephone,
+                'email' => $item->email,
+                'city' => $item->city,
+                'created_at' => $item->created_at,
+                'category' => $item->category,
+            ];
+        });
+
+        $normalizedLabs = collect($labApplications)->map(function ($item) {
+            $general = $item->certificationGeneral;
+            $cabName = $general->cab_name ?? $item->organisation ?? $item->contact_name ?? null;
+            $address = $general->address ?? $item->address_laboratory ?? $item->person_address ?? null;
+            $telephone = $general->telephone ?? $item->tel ?? $item->person_tel ?? null;
+            $email = $general->email ?? $item->person_email ?? null;
+            $city = $general->city ?? $item->city ?? null;
+
+            return (object) [
+                'id' => $item->id,
+                'detail_id' => $item->id,
+                'source_type' => 'lab',
+                'cab_name' => $cabName ?: 'N/A',
+                'address' => $address ?: 'N/A',
+                'telephone' => $telephone ?: 'N/A',
+                'email' => $email ?: 'N/A',
+                'city' => $city ?: 'N/A',
+                'created_at' => $general->created_at ?? $item->created_at,
+                'category' => $general->category ?? $item->category ?? '',
+            ];
+        });
+
+        $certifications = $normalizedGenerals->merge($normalizedLabs)->sortByDesc('created_at')->values();
+
+        return view('admin.application.index', compact('certifications', 'schemes', 'user', 'pendingCount'));
+    }
+
+
+    public function transferFile($id)
+    {
+        // dd($id);
+        $general = CertificationGeneral::findOrFail($id);
+        $schemes = Scheme::all();
+        $user = auth()->user();
+
+        $roles = Role::whereNot('name', 'superadmin')->get();
+        $users = UserAccount::whereNot('role_id', 'superadmin')->get();
+        $users = UserAccount::whereNot('role_id', 'superadmin')->get();
+        // dd($user);
+
+        return view('admin.application.tab_files.transfer_file', compact('roles', 'general', 'schemes', 'users', 'user'));
+    }
+
+    public function getDepartmentsByRole($roleName)
+    {
+        $departments = \App\Models\UserAccount::where('role_id', $roleName)
+            ->whereNotNull('department')
+            ->get(['id', 'department']) // Get both id and department
+            ->unique('department')      // Unique by department name
+            ->values();
+        // dd($departments);
+
+        if ($departments->count()) {
+            return response()->json([
+                'success' => true,
+                'departments' => $departments
+            ]);
+        }
+
+        return response()->json([
+            'success' => false,
+            'departments' => []
+        ]);
+    }
+
+
+
+    public function transferFileTo(Request $request, $id)
+    {
+        // dd($request->all());
+        $request->validate([
+            'role' => 'required|string',
+            'comment' => 'nullable|string',
+            'department' => 'required',
+            // 'action_type' => 'required|in:transfer,mark',
+        ]);
+
+        $general = CertificationGeneral::findOrFail($id);
+
+        ApplicationTransfer::create([
+            'certification_general_id' => $general->id,
+            'from_role' => auth()->user()->role_id,
+            'to_role' => $request->role,
+            'user_id' => $request->department, // ✅ assign to specific user
+            'comment' => $request->comment,
+            'type' => $request->action_type,
+        ]);
+
+        // ApplicationTransfer::create([
+        //     'certification_general_id' => $general->id,
+        //     'from_role' => auth()->user()->role_id,
+        //     'to_role' => $request->role,
+        //     'comment' => $request->comment,
+        //     'type' => $request->action_type, // 'transfer' or 'mark'
+        // ]);
+
+        $general->assigned_role = $request->role;
+        $general->save();
+
+        return redirect()->back()->with('success', 'Application has been ' . ($request->action_type === 'transfer' ? 'transferred' : 'marked') . ' successfully.');
+    }
+
+
+
+    public function messageToCab(Request $request)
+    {
+        // dd($request->all());
+        // $request->validate([
+        //     'message_type' => 'required|string',
+        //     'message' => 'required|string',
+        //     'user_account_id' => 'required|exists:user_accounts,id',
+        // ]);
+
+        // dd($request->all());
+        $user = User::where('email', $request->user_id)->first();
+        // dd($user);
+        $message = MessageToCab::create([
+            'subject' => $request->message_type,
+            'message' => $request->message,
+            'user_account_id' => $user->id,
+            'date' => date('d-m-Y'),
+        ]);
+
+
+        Mail::send('admin.mail.message_to_cab', ['data' => $message], function ($mail) use ($request) {
+            $mail->to($request->cc_email)
+                ->subject($request->message_type);
+        });
+
+        return redirect()->back()->with('success', 'Message Send Successfully');
+    }
+
+
+    public function cabTrackRecord(Request $request)
+    {
+        $schemes = Scheme::all();
+        $user = Auth::user();
+        $pendingCount = 0;
+        $mergedApplications = collect();
+
+        $applications = CertificationGeneral::with('latestTransfers.user')->get();
+        // dd($applications);
+
+        $filteredApplications = $applications->filter(function ($item) {
+            return $item->latestTransfers !== null;
+        });
+
+
+        $mergedApplications = $mergedApplications->merge(
+            $filteredApplications->map(function ($item) {
+
+                $userData = UserAccount::where('role_id', $item->latestTransfers->from_role)->first();
+                // dd($userData);
+
+                return [
+                    'id' => $item->id,
+                    'cab_name' => $item->cab_name,
+                    'city' => $item->city,
+                    'address' => $item->address_laboratory ?? '',
+                    'category' => $item->category ?? '',
+                    'from_role' => $item->latestTransfers->from_role ?? '',
+                    'to_role' => $item->latestTransfers->to_role ?? '',
+                    'created_at' => $item->latestTransfers->created_at ?? '',
+                    'from_department' => $userData->department ?? '',
+                    'department' => $item->latestTransfers->user->department ?? '',
+                ];
+            })
+        );
+
+
+        //  dd($mergedApplications);
+        return view('admin.application.tab_files.track_record', compact('mergedApplications', 'schemes', 'user', 'pendingCount'));
+    }
+
+
+    public function applicationApprovedStatus(Request $request, $id)
+    {
+        //dd($id);
+        // dd($request->all());
+
+        $general = CertificationGeneral::find($id); // directly fetch by ID
+        $general->status = $request->status;
+        $general->save();
+
+
+        //         $ApplicationStatus = ApplicationStatus::where('certification_general_id', $id)->first();
+        //  // directly fetch by ID
+
+        //         $ApplicationStatus->status = $request->status;
+        //         $ApplicationStatus->message = $request->message;
+        //         $ApplicationStatus->save();
+
+        $ApplicationStatus = ApplicationStatus::where('certification_general_id', $id)->first();
+
+        if (!$ApplicationStatus) {
+            // Create new record
+            $ApplicationStatus = new ApplicationStatus();
+            $ApplicationStatus->certification_general_id = $id;
+            $ApplicationStatus->status = $request->status;
+            $ApplicationStatus->message = $request->message;
+            $ApplicationStatus->save();
+        } else {
+            // Update existing record
+            $ApplicationStatus->accreditation_status = 'Not Accredited';
+            $ApplicationStatus->status = $request->status;
+            $ApplicationStatus->message = $request->message;
+            $ApplicationStatus->save();
+        }
+
+
+
+        // $applicationStatus = $request->only((new ApplicationStatus)->getFillable());
+        // $applicationStatus['user_account_id'] = auth()->user()->id;
+        // $applicationStatus['certification_general_id'] = $request->certification_general_id;
+        // $application = ApplicationStatus::create($applicationStatus);
+
+
+        return redirect()->back()->with('success', 'Application Status Change Successfully');
+    }
+}
