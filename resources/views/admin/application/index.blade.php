@@ -166,7 +166,7 @@
                                             <td>{{ $certification->category }}</td>
                                             <td>
                                                 @can('view application')
-                                                    <a href="{{ route('application.show', [$certification->detail_id ?? $certification->id, 'category' => $certification->category]) }}"
+                                                    <a href="{{ route('application.show', [$certification->detail_id ?? $certification->id, $certification->category]) }}"
                                                         type="button" class="btn btn-success btn-sm">
                                                         Detail
                                                     </a>
