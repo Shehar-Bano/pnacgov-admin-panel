@@ -171,81 +171,112 @@
                 return options;
             }
 
+            // function fieldTemplate(field) {
+            //     field = field || {};
+            //     var options = Array.isArray(field.options) ? field.options.join("\n") : (field.options || '');
+
+            //     return '' +
+            //         '<div class="form-builder-field">' +
+            //         '<div class="d-flex justify-content-between align-items-center mb-2">' +
+            //         '<strong>Field</strong>' +
+            //         '<div>' +
+            //         '<button type="button" class="btn btn-secondary btn-sm move-field-up">Up</button> ' +
+            //         '<button type="button" class="btn btn-secondary btn-sm move-field-down">Down</button> ' +
+            //         '<button type="button" class="btn btn-danger btn-sm delete-field">Delete Field</button>' +
+            //         '</div>' +
+            //         '</div>' +
+            //         '<div class="row">' +
+            //         '<div class="col-md-12">' +
+            //         '<div class="form-group">' +
+            //         '<label>Label <span class="text-danger">*</span></label>' +
+            //         '<input type="text" class="form-control field-label" value="' + escapeHtml(field.label) +
+            //         '" required>' +
+            //         '</div>' +
+            //         '</div>' +
+            //         /*
+            //         '<div class="col-md-6">' +
+            //         '<div class="form-group">' +
+            //         '<label>Field Name <span class="text-danger">*</span></label>' +
+            //         '<input type="text" class="form-control field-name" value="' + escapeHtml(field.name) +
+            //         '" required>' +
+            //         '</div>' +
+            //         '</div>' +
+            //         '<div class="col-md-6">' +
+            //         '<div class="form-group">' +
+            //         '<label>Field Type</label>' +
+            //         '<select class="form-control field-type">' + fieldTypeOptions(field.type || 'text') +
+            //         '</select>' +
+            //         '</div>' +
+            //         '</div>' +
+            //         '<div class="col-md-6">' +
+            //         '<div class="form-group">' +
+            //         '<label>Placeholder</label>' +
+            //         '<input type="text" class="form-control field-placeholder" value="' + escapeHtml(field
+            //             .placeholder) + '">' +
+            //         '</div>' +
+            //         '</div>' +
+            //         '<div class="col-md-6">' +
+            //         '<div class="form-group">' +
+            //         '<label>Default Value</label>' +
+            //         '<input type="text" class="form-control field-default" value="' + escapeHtml(field
+            //             .default_value) + '">' +
+            //         '</div>' +
+            //         '</div>' +
+            //         '<div class="col-md-6">' +
+            //         '<div class="form-group">' +
+            //         '<label>Validation</label>' +
+            //         '<input type="text" class="form-control field-validation" value="' + escapeHtml(field
+            //             .validation) + '">' +
+            //         '</div>' +
+            //         '</div>' +
+            //         '<div class="col-md-12">' +
+            //         '<div class="form-group">' +
+            //         '<label>Options</label>' +
+            //         '<textarea rows="2" class="form-control field-options" placeholder="One option per line">' +
+            //         escapeHtml(options) + '</textarea>' +
+            //         '</div>' +
+            //         '</div>' +
+            //         '<div class="col-md-12">' +
+            //         '<div class="form-check">' +
+            //         '<input type="checkbox" class="form-check-input field-required"' + (field.required ?
+            //             ' checked' : '') + '>' +
+            //         '<label class="form-check-label">Required</label>' +
+            //         '</div>' +
+            //         '</div>' +
+            //         */
+            //         '</div>' +
+            //         '</div>';
+            // }
             function fieldTemplate(field) {
                 field = field || {};
-                var options = Array.isArray(field.options) ? field.options.join("\n") : (field.options || '');
 
-                return '' +
-                    '<div class="form-builder-field">' +
-                    '<div class="d-flex justify-content-between align-items-center mb-2">' +
-                    '<strong>Field</strong>' +
-                    '<div>' +
-                    '<button type="button" class="btn btn-secondary btn-sm move-field-up">Up</button> ' +
-                    '<button type="button" class="btn btn-secondary btn-sm move-field-down">Down</button> ' +
-                    '<button type="button" class="btn btn-danger btn-sm delete-field">Delete Field</button>' +
-                    '</div>' +
-                    '</div>' +
-                    '<div class="row">' +
-                    '<div class="col-md-12">' +
-                    '<div class="form-group">' +
-                    '<label>Label <span class="text-danger">*</span></label>' +
-                    '<input type="text" class="form-control field-label" value="' + escapeHtml(field.label) +
-                    '" required>' +
-                    '</div>' +
-                    '</div>' +
-                    /*
-                    '<div class="col-md-6">' +
-                    '<div class="form-group">' +
-                    '<label>Field Name <span class="text-danger">*</span></label>' +
-                    '<input type="text" class="form-control field-name" value="' + escapeHtml(field.name) +
-                    '" required>' +
-                    '</div>' +
-                    '</div>' +
-                    '<div class="col-md-6">' +
-                    '<div class="form-group">' +
-                    '<label>Field Type</label>' +
-                    '<select class="form-control field-type">' + fieldTypeOptions(field.type || 'text') +
-                    '</select>' +
-                    '</div>' +
-                    '</div>' +
-                    '<div class="col-md-6">' +
-                    '<div class="form-group">' +
-                    '<label>Placeholder</label>' +
-                    '<input type="text" class="form-control field-placeholder" value="' + escapeHtml(field
-                        .placeholder) + '">' +
-                    '</div>' +
-                    '</div>' +
-                    '<div class="col-md-6">' +
-                    '<div class="form-group">' +
-                    '<label>Default Value</label>' +
-                    '<input type="text" class="form-control field-default" value="' + escapeHtml(field
-                        .default_value) + '">' +
-                    '</div>' +
-                    '</div>' +
-                    '<div class="col-md-6">' +
-                    '<div class="form-group">' +
-                    '<label>Validation</label>' +
-                    '<input type="text" class="form-control field-validation" value="' + escapeHtml(field
-                        .validation) + '">' +
-                    '</div>' +
-                    '</div>' +
-                    '<div class="col-md-12">' +
-                    '<div class="form-group">' +
-                    '<label>Options</label>' +
-                    '<textarea rows="2" class="form-control field-options" placeholder="One option per line">' +
-                    escapeHtml(options) + '</textarea>' +
-                    '</div>' +
-                    '</div>' +
-                    '<div class="col-md-12">' +
-                    '<div class="form-check">' +
-                    '<input type="checkbox" class="form-check-input field-required"' + (field.required ?
-                        ' checked' : '') + '>' +
-                    '<label class="form-check-label">Required</label>' +
-                    '</div>' +
-                    '</div>' +
-                    */
-                    '</div>' +
-                    '</div>';
+                return `
+        <div class="col-md-4 mb-3 form-builder-field">
+            <div class="card border">
+                <div class="card-body p-2">
+
+                    <div class="d-flex justify-content-between mb-2">
+<label>
+                        Label <span class="text-danger">*</span>
+
+                    </label>
+                     <button type="button" class="btn btn-sm btn-danger delete-field align-right">
+                            <i class="fa fa-trash"></i>
+                        </button>
+
+
+                    </div>
+
+
+
+                    <input type="text"
+                           class="form-control field-label"
+                           value="${escapeHtml(field.label)}">
+
+                </div>
+            </div>
+        </div>
+    `;
             }
 
             function sectionTemplate(section) {
@@ -265,7 +296,7 @@
                     '</div>' +
                     '</div>' +
                     '<div class="form-builder-section-body">' +
-                    '<div class="fields-wrapper"></div>' +
+                    '<div class="row fields-wrapper"></div>' +
                     '</div>' +
                     '</div>';
             }
