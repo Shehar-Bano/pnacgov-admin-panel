@@ -145,16 +145,105 @@
 
             <div class="pnac-section-card card">
                 <div class="pnac-section-header"><h5>Step 3: Scope of Application - Calibration</h5><small>Calibration scope entries</small></div>
-                @if(count($calibRows))
-                    <div class="pnac-table-wrap"><table class="table table-bordered table-sm"><thead><tr><th>S#</th><th>Field of Measurement</th><th>Range</th><th>Expanded Uncertainty</th><th>Technique / Equipment</th></tr></thead><tbody>@foreach($calibRows as $i=>$r)<tr><td>{{ $i+1 }}</td><td>{{ pnacValue($r[0] ?? null) }}</td><td>{{ pnacValue($r[1] ?? null) }}</td><td>{{ pnacValue($r[2] ?? null) }}</td><td>{{ pnacValue($r[3] ?? null) }}</td></tr>@endforeach</tbody></table></div>
-                @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
+                @if((isset($scopes['calibration']) && count($scopes['calibration'])) || count($calibRows))
+                    <div class="pnac-table-wrap">
+                        <table class="table table-bordered table-striped table-sm">
+                            <thead>
+                                <tr>
+                                    <th>S#</th>
+                                    <th>Field of Measurement</th>
+                                    <th>Range</th>
+                                    <th>Expanded Uncertainty</th>
+                                    <th>Technique / Equipment</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if(isset($scopes['calibration']) && count($scopes['calibration']))
+                                    @foreach($scopes['calibration'] as $i => $r)
+                                        <tr>
+                                            <td>{{ $i + 1 }}</td>
+                                            <td>{{ pnacValue($r->measurement) }}</td>
+                                            <td>{{ pnacValue($r->range) }}</td>
+                                            <td>{{ pnacValue($r->expanded) }}</td>
+                                            <td>{{ pnacValue($r->technique) }}</td>
+                                        </tr>
+                                    @endforeach
+                                @else
+                                    @foreach($calibRows as $i => $r)
+                                        <tr>
+                                            <td>{{ $i + 1 }}</td>
+                                            <td>{{ pnacValue($r[0] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[1] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[2] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[3] ?? null) }}</td>
+                                        </tr>
+                                    @endforeach
+                                @endif
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="pnac-empty-state">No data has been provided for this section.</div>
+                @endif
             </div>
 
             <div class="pnac-section-card card">
                 <div class="pnac-section-header"><h5>Step 4: Scope of Application - Testing</h5><small>Testing scope entries</small></div>
-                @if(count($testRows))
-                    <div class="pnac-table-wrap"><table class="table table-bordered table-sm"><thead><tr><th>S#</th><th>Materials / Products Tested</th><th>Types of Test</th><th>Range</th><th>Minimum Detection Limit</th><th>Uncertainty</th><th>Standard / Techniques</th><th>Equipment Description</th><th>Working Range</th><th>Limit</th></tr></thead><tbody>@foreach($testRows as $i=>$r)<tr><td>{{ $i+1 }}</td><td>{{ pnacValue($r[0] ?? null) }}</td><td>{{ pnacValue($r[1] ?? null) }}</td><td>{{ pnacValue($r[2] ?? null) }}</td><td>{{ pnacValue($r[3] ?? null) }}</td><td>{{ pnacValue($r[4] ?? null) }}</td><td>{{ pnacValue($r[5] ?? null) }}</td><td>{{ pnacValue($r[6] ?? null) }}</td><td>{{ pnacValue($r[7] ?? null) }}</td><td>{{ pnacValue($r[8] ?? null) }}</td></tr>@endforeach</tbody></table></div>
-                @else <div class="pnac-empty-state">No testing scope has been provided.</div> @endif
+                @if((isset($scopes['testing']) && count($scopes['testing'])) || count($testRows))
+                    <div class="pnac-table-wrap">
+                        <table class="table table-bordered table-striped table-sm">
+                            <thead>
+                                <tr>
+                                    <th>S#</th>
+                                    <th>Materials / Products Tested</th>
+                                    <th>Types of Test</th>
+                                    <th>Range</th>
+                                    <th>Minimum Detection Limit</th>
+                                    <th>Uncertainty</th>
+                                    <th>Standard / Techniques</th>
+                                    <th>Equipment Description</th>
+                                    <th>Working Range</th>
+                                    <th>Limit</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if(isset($scopes['testing']) && count($scopes['testing']))
+                                    @foreach($scopes['testing'] as $i => $r)
+                                        <tr>
+                                            <td>{{ $i + 1 }}</td>
+                                            <td>{{ pnacValue($r->materials) }}</td>
+                                            <td>{{ pnacValue($r->mechanical) }}</td>
+                                            <td>{{ pnacValue($r->property_measured) }}</td>
+                                            <td>—</td>
+                                            <td>—</td>
+                                            <td>{{ pnacValue($r->standard) }}</td>
+                                            <td>—</td>
+                                            <td>—</td>
+                                            <td>—</td>
+                                        </tr>
+                                    @endforeach
+                                @else
+                                    @foreach($testRows as $i => $r)
+                                        <tr>
+                                            <td>{{ $i + 1 }}</td>
+                                            <td>{{ pnacValue($r[0] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[1] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[2] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[3] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[4] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[5] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[6] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[7] ?? null) }}</td>
+                                            <td>{{ pnacValue($r[8] ?? null) }}</td>
+                                        </tr>
+                                    @endforeach
+                                @endif
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="pnac-empty-state">No testing scope has been provided.</div>
+                @endif
             </div>
 
             <div class="pnac-section-card card">
