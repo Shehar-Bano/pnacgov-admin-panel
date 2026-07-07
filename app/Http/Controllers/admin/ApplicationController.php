@@ -282,6 +282,10 @@ class ApplicationController extends Controller
             $labApplication = $labById;
         }
 
+        $form = \App\Models\ApplicationForm::where('application_name', $category)
+            ->orWhere('slug', \Str::slug($category))
+            ->first();
+
         // Custom application check if CertificationGeneral not found
         if (!$application) {
             $application = $this->getNormalizedCustomApplication($id, $category);
@@ -334,7 +338,8 @@ class ApplicationController extends Controller
             'messages',
             'user',
             'category',
-            'scopes'
+            'scopes',
+            'form'
         ));
         // return view('admin.application.show', compact('application', 'certification', 'medical', 'inspection', 'halal', 'proficiency', 'product', 'personnel', 'scheme_name', 'document', 'user', 'messages', 'schemes'));
     }

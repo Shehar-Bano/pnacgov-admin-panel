@@ -63,6 +63,49 @@
     };
     $calibRows = $lab ? $buildRows([$lab->scop_calib_measurement, $lab->scop_calib_range, $lab->scop_calib_expanded, $lab->scop_calib_technique]) : [];
     $testRows = $lab ? $buildRows([$lab->scop_materials, $lab->scop_types, $lab->scop_range, $lab->scop_detection, $lab->scop_uncertainty, $lab->scop_standard, $lab->scop_description, $lab->scop_working, $lab->scop_limit]) : [];
+
+    // Dynamic schema helpers
+    $formSchema = isset($form) && $form->form_schema
+        ? (is_array($form->form_schema)
+            ? $form->form_schema
+            : json_decode($form->form_schema, true))
+        : null;
+
+    $getSectionTitle = function (int $sectionIndex, string $defaultTitle) use ($formSchema) {
+        return $formSchema['sections'][$sectionIndex]['title'] ?? $defaultTitle;
+    };
+
+    $getFieldLabel = function (int $sectionIndex, int $fieldIndex, string $defaultLabel) use ($formSchema) {
+        return $formSchema['sections'][$sectionIndex]['fields'][$fieldIndex]['label'] ?? $defaultLabel;
+    };
+
+    $findSectionIndex = function(array $keywords, int $defaultIndex) use ($formSchema) {
+        if (!$formSchema || !isset($formSchema['sections'])) {
+            return $defaultIndex;
+        }
+        foreach ($formSchema['sections'] as $index => $sec) {
+            if (isset($sec['title'])) {
+                foreach ($keywords as $keyword) {
+                    if (stripos($sec['title'], $keyword) !== false) {
+                        return $index;
+                    }
+                }
+            }
+        }
+        return $defaultIndex;
+    };
+
+    $basicInfoIndex = $findSectionIndex(['basic', 'laboratory information'], 0);
+    $aboutYourselfIndex = $findSectionIndex(['about yourself', 'about yourselves'], 1);
+    $aboutStaffIndex = $findSectionIndex(['about your staff', 'staff information'], 2);
+    $calibScopeIndex = $findSectionIndex(['scope of application - calibration', 'calibration scope'], 3);
+    $testingScopeIndex = $findSectionIndex(['scope of application - testing', 'testing scope'], 4);
+    $personnelScopeIndex = $findSectionIndex(['personnel certification', 'personnel scope'], 3);
+    $pcbScopeIndex = $findSectionIndex(['product certification', 'pcb'], 3);
+    $ptpScopeIndex = $findSectionIndex(['proficiency testing provider', 'ptp'], 3);
+    $calibFacilityIndex = $findSectionIndex(['calibration facility', 'facility form'], 5);
+    $otherApprovalsIndex = $findSectionIndex(['other approvals'], 6);
+    $declarationIndex = $findSectionIndex(['declaration'], 7);
 @endphp
 
 <div class="content-wrapper pnac-show-page">
@@ -109,23 +152,60 @@
         </div>
 
         <div id="printRoot">
+            @if(!$formSchema || $findSectionIndex(['basic', 'laboratory information'], -1) !== -1)
             <div class="pnac-section-card card">
-                <div class="pnac-section-header"><h5>Basic Application / Laboratory Information</h5><small>Common application details</small></div>
-                @php $basic = $nonEmpty(['Accreditation Scheme' => $application->scheme, 'CAB Name' => $application->cab_name, 'Address of Laboratory' => $application->address, 'Telephone' => $application->telephone, 'Email' => $application->email, 'NTN/FTN' => $application->ntn_ftn, 'Website' => $application->website, 'City' => $application->city, 'Country' => $application->country, 'Postal Code' => $application->postal_code, 'Reference No' => $application->reference_no]); @endphp
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($basicInfoIndex, 'Basic Application / Laboratory Information') }}</h5><small>Common application details</small></div>
+                @php 
+                    $basicLabelEmail = $getFieldLabel($basicInfoIndex, 4, 'Email');
+                    $basicLabelWebsite = $getFieldLabel($basicInfoIndex, 6, 'Website');
+                    $basic = $nonEmpty([
+                        $getFieldLabel($basicInfoIndex, 0, 'Accreditation Scheme') => $application->scheme,
+                        $getFieldLabel($basicInfoIndex, 1, 'CAB Name') => $application->cab_name,
+                        $getFieldLabel($basicInfoIndex, 2, 'Address of Laboratory') => $application->address,
+                        $getFieldLabel($basicInfoIndex, 3, 'Telephone') => $application->telephone,
+                        $basicLabelEmail => $application->email,
+                        $getFieldLabel($basicInfoIndex, 5, 'NTN/FTN') => $application->ntn_ftn,
+                        $basicLabelWebsite => $application->website,
+                        $getFieldLabel($basicInfoIndex, 7, 'City') => $application->city,
+                        $getFieldLabel($basicInfoIndex, 8, 'Country') => $application->country,
+                        $getFieldLabel($basicInfoIndex, 9, 'Postal Code') => $application->postal_code,
+                        'Reference No' => $application->reference_no
+                    ]); 
+                @endphp
                 @if(count($basic))
-                    <div class="pnac-detail-grid">@foreach($basic as $label => $value)<div class="pnac-detail-item"><span class="pnac-detail-label">{{ $label }}</span><div class="pnac-detail-value">@if($label==='Email')<a href="mailto:{{ $value }}">{{ $value }}</a>@elseif($label==='Website')<a href="{{ str_starts_with($value, 'http') ? $value : ('https://' . $value) }}" target="_blank">{{ $value }}</a>@else{{ pnacValue($value) }}@endif</div></div>@endforeach</div>
+                    <div class="pnac-detail-grid">@foreach($basic as $label => $value)<div class="pnac-detail-item"><span class="pnac-detail-label">{{ $label }}</span><div class="pnac-detail-value">@if($label===$basicLabelEmail)<a href="mailto:{{ $value }}">{{ $value }}</a>@elseif($label===$basicLabelWebsite)<a href="{{ str_starts_with($value, 'http') ? $value : ('https://' . $value) }}" target="_blank">{{ $value }}</a>@else{{ pnacValue($value) }}@endif</div></div>@endforeach</div>
                 @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
             </div>
+            @endif
 
+            @if(!$formSchema || $findSectionIndex(['about yourself', 'about yourselves'], -1) !== -1)
             <div class="pnac-section-card card">
-                <div class="pnac-section-header"><h5>Step 1: About Yourselves</h5><small>Applicant, parent organization, ownership and activities</small></div>
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($aboutYourselfIndex, 'Step 1: About Yourselves') }}</h5><small>Applicant, parent organization, ownership and activities</small></div>
                 @if($lab)
                     @php
                         $step1 = $nonEmpty([
-                            'Title'=>$lab->selves_title,'Name'=>$lab->selves_name,'Position'=>$lab->selves_position,'Parent'=>$lab->selves_parent,'Parent Organization'=>$lab->selves_parent_organization,
-                            'Relationship'=>$lab->selves_relationship,'With Parent'=>$lab->selves_with_parent,'Address'=>$lab->selves_address,'Postcode'=>$lab->selves_postcode,'Tel'=>$lab->selves_tel,'Fax'=>$lab->selves_fax,
-                            'Other Describe'=>$lab->selves_other_describe,'Activities'=>$lab->selves_activities,'Own Organisation'=>$lab->selves_own_organisation,'Other Organisation'=>$lab->selves_other_organisation,
-                            'Name Seven'=>$lab->selves_name_seven,'Organisation Any'=>$lab->selves_organisation_any,'Address Seven'=>$lab->selves_address_seven,'Postcode Seven'=>$lab->selves_postcode_seven,'Tel Seven'=>$lab->selves_tel_seven,'Fax Seven'=>$lab->selves_fax_seven,'Email Seven'=>$lab->selves_email_seven
+                            $getFieldLabel($aboutYourselfIndex, 0, 'Title') => $lab->selves_title,
+                            $getFieldLabel($aboutYourselfIndex, 1, 'Name') => $lab->selves_name,
+                            $getFieldLabel($aboutYourselfIndex, 2, 'Position') => $lab->selves_position,
+                            $getFieldLabel($aboutYourselfIndex, 3, 'Parent') => $lab->selves_parent,
+                            $getFieldLabel($aboutYourselfIndex, 4, 'Parent Organization') => $lab->selves_parent_organization,
+                            $getFieldLabel($aboutYourselfIndex, 5, 'Relationship') => $lab->selves_relationship,
+                            $getFieldLabel($aboutYourselfIndex, 6, 'With Parent') => $lab->selves_with_parent,
+                            $getFieldLabel($aboutYourselfIndex, 7, 'Address') => $lab->selves_address,
+                            $getFieldLabel($aboutYourselfIndex, 8, 'Postcode') => $lab->selves_postcode,
+                            $getFieldLabel($aboutYourselfIndex, 9, 'Tel') => $lab->selves_tel,
+                            $getFieldLabel($aboutYourselfIndex, 10, 'Fax') => $lab->selves_fax,
+                            $getFieldLabel($aboutYourselfIndex, 11, 'Other Describe') => $lab->selves_other_describe,
+                            $getFieldLabel($aboutYourselfIndex, 12, 'Activities') => $lab->selves_activities,
+                            $getFieldLabel($aboutYourselfIndex, 13, 'Own Organisation') => $lab->selves_own_organisation,
+                            $getFieldLabel($aboutYourselfIndex, 14, 'Other Organisation') => $lab->selves_other_organisation,
+                            $getFieldLabel($aboutYourselfIndex, 15, 'Name Seven') => $lab->selves_name_seven,
+                            $getFieldLabel($aboutYourselfIndex, 16, 'Organisation Any') => $lab->selves_organisation_any,
+                            $getFieldLabel($aboutYourselfIndex, 17, 'Address Seven') => $lab->selves_address_seven,
+                            $getFieldLabel($aboutYourselfIndex, 18, 'Postcode Seven') => $lab->selves_postcode_seven,
+                            $getFieldLabel($aboutYourselfIndex, 19, 'Tel Seven') => $lab->selves_tel_seven,
+                            $getFieldLabel($aboutYourselfIndex, 20, 'Fax Seven') => $lab->selves_fax_seven,
+                            $getFieldLabel($aboutYourselfIndex, 21, 'Email Seven') => $lab->selves_email_seven
                         ]);
                     @endphp
                     @if(count($step1))
@@ -134,15 +214,34 @@
                     @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
                 @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
             </div>
+            @endif
 
+            @if(!$formSchema || $findSectionIndex(['about your staff', 'staff information'], -1) !== -1)
             <div class="pnac-section-card card">
-                <div class="pnac-section-header"><h5>Step 2: About Your Staff</h5><small>Technical and quality staff details</small></div>
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($aboutStaffIndex, 'Step 2: About Your Staff') }}</h5><small>Technical and quality staff details</small></div>
                 @if($lab)
-                    @php $step2 = $nonEmpty(['Staff Name'=>$lab->staff_name,'Qualifications'=>$lab->staff_qualifications,'Relevant Training'=>$lab->staff_relevant,'Experience'=>$lab->staff_experience,'Quality Manager Name'=>$lab->staff_quality_name,'Quality Manager Qualifications'=>$lab->staff_quality_qualifications,'Quality Manager Relevant'=>$lab->staff_quality_relevant,'Quality Manager Experience'=>$lab->staff_quality_experience,'Measured'=>$lab->staff_measured,'Range'=>$lab->staff_range,'Expanded'=>$lab->staff_expanded,'Technique'=>$lab->staff_technique]); @endphp
+                    @php 
+                        $step2 = $nonEmpty([
+                            $getFieldLabel($aboutStaffIndex, 0, 'Staff Name') => $lab->staff_name,
+                            $getFieldLabel($aboutStaffIndex, 1, 'Qualifications') => $lab->staff_qualifications,
+                            $getFieldLabel($aboutStaffIndex, 2, 'Relevant Training') => $lab->staff_relevant,
+                            $getFieldLabel($aboutStaffIndex, 3, 'Experience') => $lab->staff_experience,
+                            $getFieldLabel($aboutStaffIndex, 4, 'Quality Manager Name') => $lab->staff_quality_name,
+                            $getFieldLabel($aboutStaffIndex, 5, 'Quality Manager Qualifications') => $lab->staff_quality_qualifications,
+                            $getFieldLabel($aboutStaffIndex, 6, 'Quality Manager Relevant') => $lab->staff_quality_relevant,
+                            $getFieldLabel($aboutStaffIndex, 7, 'Quality Manager Experience') => $lab->staff_quality_experience,
+                            $getFieldLabel($aboutStaffIndex, 8, 'Measured') => $lab->staff_measured,
+                            $getFieldLabel($aboutStaffIndex, 9, 'Range') => $lab->staff_range,
+                            $getFieldLabel($aboutStaffIndex, 10, 'Expanded') => $lab->staff_expanded,
+                            $getFieldLabel($aboutStaffIndex, 11, 'Technique') => $lab->staff_technique
+                        ]); 
+                    @endphp
                     @if(count($step2))<div class="pnac-detail-grid">@foreach($step2 as $label => $value)<div class="pnac-detail-item"><span class="pnac-detail-label">{{ $label }}</span><div class="pnac-detail-value">{{ pnacValue($value) }}</div></div>@endforeach</div>@else<div class="pnac-empty-state">No staff information has been provided.</div>@endif
                 @else <div class="pnac-empty-state">No staff information has been provided.</div> @endif
             </div>
+            @endif
 
+            @if(!$formSchema || $findSectionIndex(['scope of application - calibration', 'calibration scope'], -1) !== -1)
             <div class="pnac-section-card card">
                 <div class="pnac-section-header"><h5>Step 3: Scope of Application - Calibration</h5><small>Calibration scope entries</small></div>
                 @if((isset($scopes['calibration']) && count($scopes['calibration'])) || count($calibRows))
@@ -186,9 +285,11 @@
                     <div class="pnac-empty-state">No data has been provided for this section.</div>
                 @endif
             </div>
+            @endif
 
+            @if(!$formSchema || $findSectionIndex(['scope of application - testing', 'testing scope'], -1) !== -1)
             <div class="pnac-section-card card">
-                <div class="pnac-section-header"><h5>Step 4: Scope of Application - Testing</h5><small>Testing scope entries</small></div>
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($testingScopeIndex, 'Step 4: Scope of Application - Testing') }}</h5><small>Testing scope entries</small></div>
                 @if((isset($scopes['testing']) && count($scopes['testing'])) || count($testRows))
                     <div class="pnac-table-wrap">
                         <table class="table table-bordered table-striped table-sm">
@@ -245,29 +346,159 @@
                     <div class="pnac-empty-state">No testing scope has been provided.</div>
                 @endif
             </div>
+            @endif
 
+            @if($formSchema && $findSectionIndex(['personnel certification', 'personnel scope'], -1) !== -1)
             <div class="pnac-section-card card">
-                <div class="pnac-section-header"><h5>Step 5: Calibration Facility</h5><small>Facility and compliance questions</small></div>
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($personnelScopeIndex, 'Scope of Personnel Certification – Categories') }}</h5><small>Personnel scope entries</small></div>
+                @if(isset($scopes['personnel']) && count($scopes['personnel']))
+                    <div class="pnac-table-wrap">
+                        <table class="table table-bordered table-striped table-sm">
+                            <thead>
+                                <tr>
+                                    <th>S#</th>
+                                    <th>{{ $getFieldLabel($personnelScopeIndex, 0, 'Technical Cluster / Categories') }}</th>
+                                    <th>{{ $getFieldLabel($personnelScopeIndex, 1, 'Description of scope / IAF code') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($scopes['personnel'] as $i => $r)
+                                    <tr>
+                                        <td>{{ $i + 1 }}</td>
+                                        <td>{{ pnacValue($r->technical_cluster) }}</td>
+                                        <td>{{ pnacValue($r->description_iaf) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="pnac-empty-state">No scope of personnel certification has been provided.</div>
+                @endif
+            </div>
+            @endif
+
+            @if($formSchema && $findSectionIndex(['product certification', 'pcb'], -1) !== -1)
+            <div class="pnac-section-card card">
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($pcbScopeIndex, 'Scope of Product Certification Body (PCB)') }}</h5><small>Product scope entries</small></div>
+                @if(isset($scopes['product']) && count($scopes['product']))
+                    <div class="pnac-table-wrap">
+                        <table class="table table-bordered table-striped table-sm">
+                            <thead>
+                                <tr>
+                                    <th>S#</th>
+                                    <th>{{ $getFieldLabel($pcbScopeIndex, 0, 'Product Category / Product Description') }}</th>
+                                    <th>{{ $getFieldLabel($pcbScopeIndex, 1, 'Standard / Specifications') }}</th>
+                                    <th>{{ $getFieldLabel($pcbScopeIndex, 2, 'Countries of export / destination') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($scopes['product'] as $i => $r)
+                                    <tr>
+                                        <td>{{ $i + 1 }}</td>
+                                        <td>{{ pnacValue($r->product) }}</td>
+                                        <td>{{ pnacValue($r->standard) }}</td>
+                                        <td>{{ pnacValue($r->countries) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="pnac-empty-state">No scope of product certification has been provided.</div>
+                @endif
+            </div>
+            @endif
+
+            @if($formSchema && $findSectionIndex(['proficiency testing provider', 'ptp'], -1) !== -1)
+            <div class="pnac-section-card card">
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($ptpScopeIndex, 'Scope of Proficiency Testing Provider') }}</h5><small>Proficiency scope entries</small></div>
+                @if(isset($scopes['proficiency']) && count($scopes['proficiency']))
+                    <div class="pnac-table-wrap">
+                        <table class="table table-bordered table-striped table-sm">
+                            <thead>
+                                <tr>
+                                    <th>S#</th>
+                                    <th>{{ $getFieldLabel($ptpScopeIndex, 0, 'Item / Material / Matrix / Product') }}</th>
+                                    <th>{{ $getFieldLabel($ptpScopeIndex, 1, 'Scheme / Test / Property / Characteristic') }}</th>
+                                    <th>{{ $getFieldLabel($ptpScopeIndex, 2, 'Protocol / Procedure / Technique') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($scopes['proficiency'] as $i => $r)
+                                    <tr>
+                                        <td>{{ $i + 1 }}</td>
+                                        <td>{{ pnacValue($r->item_material_matrix_product) }}</td>
+                                        <td>{{ pnacValue($r->scheme_test_properties) }}</td>
+                                        <td>{{ pnacValue($r->protocol_procedure_technique) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="pnac-empty-state">No scope of proficiency testing provider has been provided.</div>
+                @endif
+            </div>
+            @endif
+
+            @if(!$formSchema || $findSectionIndex(['calibration facility', 'facility form'], -1) !== -1)
+            <div class="pnac-section-card card">
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($calibFacilityIndex, 'Step 5: Calibration Facility') }}</h5><small>Facility and compliance questions</small></div>
                 @if($lab)
                     @php $step5 = $nonEmpty(['Calibration Program Exists'=>$lab->calibration_fully,'Calibration Program Comment'=>$lab->calibration_fully_comment,'Records Maintained'=>$lab->calibration_record,'Records Comment'=>$lab->calibration_record_comment,'Adequate Facilities'=>$lab->calibration_adequate,'Facilities Comment'=>$lab->calibration_adequate_comment,'Documented Procedures'=>$lab->calibration_procedures,'Procedures Comment'=>$lab->calibration_procedures_comment,'Internal Traceability'=>$lab->calibration_internal,'Internal Traceability Comment'=>$lab->calibration_internal_comment,'PNAC Traceability'=>$lab->calibration_pnac,'PNAC Traceability Comment'=>$lab->calibration_pnac_comment,'Other Bodies Traceability'=>$lab->calibration_other_comment,'PT Participation'=>$lab->calibration_lab_comment,'Calibration Consider'=>$lab->calibration_consider,'ISO/IEC 17025 Compliance'=>$lab->calibration_compliance,'Rectified By Date'=>$lab->calibration_rectified]); @endphp
                     @if(count($step5)) @foreach($step5 as $label=>$value)<div class="pnac-qa"><div class="d-flex justify-content-between align-items-center flex-wrap"><strong>{{ $label }}</strong><span class="badge {{ in_array(strtolower(trim((string)$value)), ['yes','1','true','selected']) ? 'badge-success' : 'badge-secondary' }}">{{ pnacValue($value) }}</span></div></div>@endforeach @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
                 @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
             </div>
+            @endif
 
+            @if(!$formSchema || $findSectionIndex(['other approvals'], -1) !== -1)
             <div class="pnac-section-card card">
-                <div class="pnac-section-header"><h5>Step 6: Other Approvals</h5><small>Approvals and validity period</small></div>
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($otherApprovalsIndex, 'Step 6: Other Approvals') }}</h5><small>Approvals and validity period</small></div>
                 @if($lab && (filled($lab->approvals_name) || filled($lab->approvals_scope) || filled($lab->approvals_start_date) || filled($lab->approvals_end_date)))
-                    <div class="pnac-table-wrap"><table class="table table-bordered table-sm"><thead><tr><th>Approval Body</th><th>Scope</th><th>Start Date</th><th>End Date</th></tr></thead><tbody><tr><td>{{ pnacValue($lab->approvals_name) }}</td><td>{{ pnacValue($lab->approvals_scope) }}</td><td>{{ $lab->approvals_start_date ? \Carbon\Carbon::parse($lab->approvals_start_date)->format('d M Y') : '—' }}</td><td>{{ $lab->approvals_end_date ? \Carbon\Carbon::parse($lab->approvals_end_date)->format('d M Y') : '—' }}</td></tr></tbody></table></div>
+                    <div class="pnac-table-wrap">
+                        <table class="table table-bordered table-sm">
+                            <thead>
+                                <tr>
+                                    <th>{{ $getFieldLabel($otherApprovalsIndex, 0, 'Approval Body') }}</th>
+                                    <th>{{ $getFieldLabel($otherApprovalsIndex, 1, 'Scope') }}</th>
+                                    <th>{{ $getFieldLabel($otherApprovalsIndex, 2, 'Start Date') }}</th>
+                                    <th>{{ $getFieldLabel($otherApprovalsIndex, 3, 'End Date') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>{{ pnacValue($lab->approvals_name) }}</td>
+                                    <td>{{ pnacValue($lab->approvals_scope) }}</td>
+                                    <td>{{ $lab->approvals_start_date ? \Carbon\Carbon::parse($lab->approvals_start_date)->format('d M Y') : '—' }}</td>
+                                    <td>{{ $lab->approvals_end_date ? \Carbon\Carbon::parse($lab->approvals_end_date)->format('d M Y') : '—' }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
             </div>
+            @endif
 
+            @if(!$formSchema || $findSectionIndex(['declaration'], -1) !== -1)
             <div class="pnac-section-card card">
-                <div class="pnac-section-header"><h5>Step 7: Declaration</h5><small>Declaration submission details</small></div>
+                <div class="pnac-section-header"><h5>{{ $getSectionTitle($declarationIndex, 'Step 7: Declaration') }}</h5><small>Declaration submission details</small></div>
                 @if($lab)
-                    @php $step7 = $nonEmpty(['Calibration'=>$lab->declaration_calibration,'Testing'=>$lab->declaration_testing,'Extension'=>$lab->declaration_extension,'Laboratory'=>$lab->declaration_laboratory,'Test Lab'=>$lab->declaration_test_lab,'Signed By'=>$lab->signed,'Date'=>$lab->date]); @endphp
+                    @php 
+                        $step7 = $nonEmpty([
+                            $getFieldLabel($declarationIndex, 0, 'Calibration') => $lab->declaration_calibration,
+                            $getFieldLabel($declarationIndex, 1, 'Testing') => $lab->declaration_testing,
+                            $getFieldLabel($declarationIndex, 2, 'Extension') => $lab->declaration_extension,
+                            $getFieldLabel($declarationIndex, 3, 'Laboratory') => $lab->declaration_laboratory,
+                            $getFieldLabel($declarationIndex, 4, 'Test Lab') => $lab->declaration_test_lab,
+                            $getFieldLabel($declarationIndex, 5, 'Signed By') => $lab->signed,
+                            $getFieldLabel($declarationIndex, 6, 'Date') => $lab->date
+                        ]); 
+                    @endphp
                     @if(count($step7))<div class="pnac-detail-grid">@foreach($step7 as $label=>$value)<div class="pnac-detail-item"><span class="pnac-detail-label">{{ $label }}</span><div class="pnac-detail-value">{{ pnacValue($value) }}</div></div>@endforeach</div>@else<div class="pnac-empty-state">No data has been provided for this section.</div>@endif
                 @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
             </div>
+            @endif
         </div>
     </div></section>
 </div>

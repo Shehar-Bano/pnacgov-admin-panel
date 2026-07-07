@@ -99,14 +99,21 @@ class ScopeFetcher
                 'inspection' => InspectionScope::where('certification_general_id', $generalId)->get(),
             ];
 
-        case 'Product Certification Bodies':
+        case 'Personnel Certification Bodies':
             return [
-                'product' => ProductScope::where('certification_general_id', $generalId)->get(),
+                'personnel' => \DB::table('personnel_scopes')->where('certification_general_id', $generalId)->get(),
+            ];
+
+        case 'Product Certification Bodies':
+            $labId = \DB::table('application_for_labs')->where('certification_general_id', $generalId)->value('id');
+            return [
+                'product' => \DB::table('pcb_scope_of_certification')->where('application_id', $labId)->get(),
             ];
 
         case 'Proficiency Testing Provider':
+            $labId = \DB::table('application_for_labs')->where('certification_general_id', $generalId)->value('id');
             return [
-                'proficiency' => ProficiencyScope::where('certification_general_id', $generalId)->get(),
+                'proficiency' => \DB::table('ptp_scope_of_proficiency_testing')->where('application_id', $labId)->get(),
             ];
 
         default:
