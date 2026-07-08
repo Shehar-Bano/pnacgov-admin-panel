@@ -78,22 +78,43 @@ class ApplicationController extends Controller
                 $query->where('status', 'submited');
             })->get();
 
-            $normalizedGenerals = collect($certificationsRaw)->map(function ($item) {
-                return (object) [
-                    'id' => $item->id,
-                    'detail_id' => $item->id,
-                    'source_type' => 'general',
-                    'cab_name' => $item->cab_name,
-                    'address' => $item->address,
-                    'telephone' => $item->telephone,
-                    'email' => $item->email,
-                    'city' => $item->city,
-                    'created_at' => $item->created_at,
-                    'category' => $item->category,
-                ];
-            });
+            // Exclude categories that have their own dedicated tables & routes.
+            // These are handled via $normalizedCustom (cb_applications, inspection_body_applications, etc.)
+            // and must NOT appear here with a certification_generals.id, as that would cause wrong routing.
+            $customSchemeCategories = [
+                'Certification Bodies',
+                'Inspection Bodies',
+                'Halal Certification Bodies',
+                'Medical Laboratories',
+            ];
 
-            $labApplications = ApplicationForLab::with('certificationGeneral')->get();
+            $normalizedGenerals = collect($certificationsRaw)
+                ->filter(fn($item) => !in_array($item->category, $customSchemeCategories))
+                ->map(function ($item) {
+                return (object) [
+                    'id'          => $item->id,
+                    'detail_id'   => $item->id,
+                    'source_type' => 'general',
+                    'cab_name'    => $item->cab_name,
+                    'address'     => $item->address,
+                    'telephone'   => $item->telephone,
+                    'email'       => $item->email,
+                    'city'        => $item->city,
+                    'created_at'  => $item->created_at,
+                    'category'    => $item->category,
+                ];
+            })->values();
+
+
+            $labApplications = ApplicationForLab::with('certificationGeneral')->get()->filter(function ($lab) {
+                $category = $lab->certificationGeneral->category ?? $lab->category;
+                return !in_array($category, [
+                    'Certification Bodies',
+                    'Inspection Bodies',
+                    'Halal Certification Bodies',
+                    'Medical Laboratories',
+                ], true);
+            });
             $normalizedLabs = collect($labApplications)->map(function ($item) {
                 $general = $item->certificationGeneral;
                 $cabName = $general->cab_name ?? $item->organisation ?? $item->contact_name ?? null;
@@ -170,27 +191,50 @@ class ApplicationController extends Controller
 
             foreach ($customTables as $ct) {
                 if (Schema::hasTable($ct['table']) && Schema::hasTable($ct['join_table'])) {
+                    $selectColumns = [
+                        $ct['table'].'.id',
+                        $ct['table'].'.status',
+                        $ct['table'].'.created_at',
+                        $ct['fields']['cab_name'].' as cab_name',
+                        $ct['fields']['address'].' as address',
+                        $ct['fields']['telephone'].' as telephone',
+                        $ct['fields']['email'].' as email'
+                    ];
+
+                    $hasGenId = Schema::hasColumn($ct['table'], 'certification_general_id');
+                    if ($hasGenId) {
+                        $selectColumns[] = $ct['table'].'.certification_general_id';
+                    }
+
                     $results = DB::table($ct['table'])
                         ->leftJoin($ct['join_table'], $ct['table'].'.id', '=', $ct['join_table'].'.'.$ct['join_key'])
-                        ->select(
-                            $ct['table'].'.id',
-                            $ct['table'].'.status',
-                            $ct['table'].'.created_at',
-                            $ct['fields']['cab_name'].' as cab_name',
-                            $ct['fields']['address'].' as address',
-                            $ct['fields']['telephone'].' as telephone',
-                            $ct['fields']['email'].' as email'
-                        )->get();
+                        ->select($selectColumns)->get();
 
                     foreach ($results as $item) {
+                        $cabName = $item->cab_name;
+                        $address = $item->address;
+                        $telephone = $item->telephone;
+                        $email = $item->email;
+
+                        // Fallback to certification_generals if empty
+                        if ($hasGenId && !empty($item->certification_general_id)) {
+                            $gen = DB::table('certification_generals')->where('id', $item->certification_general_id)->first();
+                            if ($gen) {
+                                $cabName = $cabName ?: $gen->cab_name;
+                                $address = $address ?: $gen->address;
+                                $telephone = $telephone ?: $gen->telephone;
+                                $email = $email ?: $gen->email;
+                            }
+                        }
+
                         $normalizedCustom->push((object) [
                             'id' => $item->id,
                             'detail_id' => $item->id,
                             'source_type' => $ct['table'],
-                            'cab_name' => $item->cab_name ?: 'N/A',
-                            'address' => $item->address ?: 'N/A',
-                            'telephone' => $item->telephone ?: 'N/A',
-                            'email' => $item->email ?: 'N/A',
+                            'cab_name' => $cabName ?: 'N/A',
+                            'address' => $address ?: 'N/A',
+                            'telephone' => $telephone ?: 'N/A',
+                            'email' => $email ?: 'N/A',
                             'city' => 'N/A',
                             'created_at' => $item->created_at ? Carbon::parse($item->created_at) : null,
                             'category' => $ct['category_name'],
@@ -251,6 +295,29 @@ class ApplicationController extends Controller
 
     public function applicationShow($id, $category)
     {
+        // --- Dedicated views for special schemes ---
+        // For Certification Bodies, the ID passed from the "All Applications" list
+        // is cb_applications.id (source_type = 'cb_applications'). Redirect directly
+        // to the dedicated CB detail page instead of the generic show view.
+        if ($category === 'Certification Bodies') {
+            // First try: treat $id as cb_applications.id directly
+            $cbDirect = DB::table('cb_applications')->where('id', $id)->first();
+            if ($cbDirect) {
+                return $this->viewSubmitedCbBodiesApplication($cbDirect->id);
+            }
+            // Fallback: $id may be certification_generals.id → resolve to cb_applications.id
+            $cgRecord = DB::table('certification_generals')->where('id', $id)->first();
+            if ($cgRecord) {
+                $cbApp = DB::table('cb_applications')
+                    ->where('created_by', $cgRecord->user_id)
+                    ->latest('id')
+                    ->first();
+                if ($cbApp) {
+                    return $this->viewSubmitedCbBodiesApplication($cbApp->id);
+                }
+            }
+        }
+
         $labCategories = [
             'Testing',
             'Calibration',
@@ -377,19 +444,37 @@ class ApplicationController extends Controller
                     'declaration' => DB::table('mlab_declarations')->where('mlab_application_id', $id)->first(),
                 ];
             } elseif ($category === 'Certification Bodies') {
+                // cb_applications stores data separately from certification_generals.
+                // The $id here is certification_generals.id, so we must find the
+                // matching cb_applications.id (created_by = user_id of this general record).
+                $cgRecord = DB::table('certification_generals')->where('id', $id)->first();
+                $cbAppId = null;
+                if ($cgRecord) {
+                    $cbApp = DB::table('cb_applications')
+                        ->where('created_by', $cgRecord->user_id)
+                        ->where('application_type', $cgRecord->application)
+                        ->latest('id')
+                        ->first();
+                    $cbAppId = $cbApp->id ?? null;
+                }
+                // Fallback: try direct id in case the route was called with cb_applications.id
+                if (!$cbAppId) {
+                    $cbAppId = $id;
+                }
+
                 $customDetails = [
-                    'contact' => DB::table('cb_contacts')->where('application_id', $id)->first(),
-                    'parent' => DB::table('cb_parent_organizations')->where('application_id', $id)->first(),
-                    'invoice' => DB::table('cb_invoice_addresses')->where('application_id', $id)->first(),
-                    'authorized' => DB::table('cb_authorized_persons')->where('application_id', $id)->get(),
-                    'sub_offices' => DB::table('cb_sub_offices')->where('application_id', $id)->get(),
-                    'permanent_auditors' => DB::table('cb_permanent_auditors')->where('application_id', $id)->get(),
-                    'freelance_auditors' => DB::table('cb_freelance_auditors')->where('application_id', $id)->get(),
-                    'staff_roles' => DB::table('cb_staff_roles')->where('application_id', $id)->get(),
-                    'requested_scopes' => DB::table('cb_requested_scopes')->where('application_id', $id)->get(),
-                    'other_approvals' => DB::table('cb_other_approvals')->where('application_id', $id)->get(),
-                    'non_compliance' => DB::table('cb_non_compliance')->where('application_id', $id)->get(),
-                    'declaration' => DB::table('cb_declarations')->where('application_id', $id)->first(),
+                    'contact'           => DB::table('cb_contacts')->where('application_id', $cbAppId)->first(),
+                    'parent'            => DB::table('cb_parent_organizations')->where('application_id', $cbAppId)->first(),
+                    'invoice'           => DB::table('cb_invoice_addresses')->where('application_id', $cbAppId)->first(),
+                    'authorized'        => DB::table('cb_authorized_persons')->where('application_id', $cbAppId)->get(),
+                    'sub_offices'       => DB::table('cb_sub_offices')->where('application_id', $cbAppId)->get(),
+                    'permanent_auditors'=> DB::table('cb_permanent_auditors')->where('application_id', $cbAppId)->get(),
+                    'freelance_auditors'=> DB::table('cb_freelance_auditors')->where('application_id', $cbAppId)->get(),
+                    'staff_roles'       => DB::table('cb_staff_roles')->where('application_id', $cbAppId)->get(),
+                    'requested_scopes'  => DB::table('cb_requested_scopes')->where('application_id', $cbAppId)->get(),
+                    'other_approvals'   => DB::table('cb_other_approvals')->where('application_id', $cbAppId)->get(),
+                    'non_compliance'    => DB::table('cb_non_compliance')->where('application_id', $cbAppId)->get(),
+                    'declaration'       => DB::table('cb_declarations')->where('application_id', $cbAppId)->first(),
                 ];
             }
         }
@@ -702,10 +787,21 @@ class ApplicationController extends Controller
         $application = $request->application ?? null;
         $categoryFilter = $request->category ?? null;
 
+        // Categories handled by their own dedicated tables — must not appear in generalApplications
+        $customSchemeCategories = [
+            'Certification Bodies',
+            'Inspection Bodies',
+            'Halal Certification Bodies',
+            'Medical Laboratories',
+        ];
+
         if ($userRole == 'superadmin' || $userRole == 'QMR') {
             $generalApplications = CertificationGeneral::withWhereHas('declaration', function ($query) {
                 $query->where('status', 'submited');
             });
+
+            // Exclude custom scheme categories — they are listed via normalizedCustom below
+            $generalApplications->whereNotIn('category', $customSchemeCategories);
 
             if ($application && $application !== 'All Application') {
                 $generalApplications->where('application', $application);
@@ -720,6 +816,13 @@ class ApplicationController extends Controller
                 function ($lab) use ($category, $application) {
                     $general = $lab->certificationGeneral;
                     $effectiveCategory = $general->category ?? $lab->category;
+
+                    // Exclude custom scheme categories from lab listing
+                    $customCategories = ['Certification Bodies', 'Inspection Bodies', 'Halal Certification Bodies', 'Medical Laboratories'];
+                    if (in_array($effectiveCategory, $customCategories, true)) {
+                        return false;
+                    }
+
                     $effectiveStatus = $general->status ?? null;
                     $effectiveApplication = $general->application ?? null;
 
@@ -787,6 +890,12 @@ class ApplicationController extends Controller
                 ->filter(function ($lab) use ($userRole, $application, $categoryFilter) {
                     $general = $lab->certificationGeneral;
                     if (! $general || ! $general->latestTransfers) {
+                        return false;
+                    }
+
+                    $effectiveCategory = $general->category ?? $lab->category;
+                    $customCategories = ['Certification Bodies', 'Inspection Bodies', 'Halal Certification Bodies', 'Medical Laboratories'];
+                    if (in_array($effectiveCategory, $customCategories, true)) {
                         return false;
                     }
 
@@ -892,7 +1001,7 @@ class ApplicationController extends Controller
                             $query->where($ct['table'].'.application_type', $application);
                         }
 
-                        $results = $query->select(
+                        $selectColumns = [
                             $ct['table'].'.id',
                             $ct['table'].'.status',
                             $ct['table'].'.created_at',
@@ -900,17 +1009,39 @@ class ApplicationController extends Controller
                             $ct['fields']['address'].' as address',
                             $ct['fields']['telephone'].' as telephone',
                             $ct['fields']['email'].' as email'
-                        )->get();
+                        ];
+
+                        $hasGenId = Schema::hasColumn($ct['table'], 'certification_general_id');
+                        if ($hasGenId) {
+                            $selectColumns[] = $ct['table'].'.certification_general_id';
+                        }
+
+                        $results = $query->select($selectColumns)->get();
 
                         foreach ($results as $item) {
+                            $cabName = $item->cab_name;
+                            $address = $item->address;
+                            $telephone = $item->telephone;
+                            $email = $item->email;
+
+                            if ($hasGenId && !empty($item->certification_general_id)) {
+                                $gen = DB::table('certification_generals')->where('id', $item->certification_general_id)->first();
+                                if ($gen) {
+                                    $cabName = $cabName ?: $gen->cab_name;
+                                    $address = $address ?: $gen->address;
+                                    $telephone = $telephone ?: $gen->telephone;
+                                    $email = $email ?: $gen->email;
+                                }
+                            }
+
                             $normalizedCustom->push((object) [
                                 'id' => $item->id,
                                 'detail_id' => $item->id,
                                 'source_type' => $ct['table'],
-                                'cab_name' => $item->cab_name ?: 'N/A',
-                                'address' => $item->address ?: 'N/A',
-                                'telephone' => $item->telephone ?: 'N/A',
-                                'email' => $item->email ?: 'N/A',
+                                'cab_name' => $cabName ?: 'N/A',
+                                'address' => $address ?: 'N/A',
+                                'telephone' => $telephone ?: 'N/A',
+                                'email' => $email ?: 'N/A',
                                 'city' => 'N/A',
                                 'created_at' => $item->created_at ? Carbon::parse($item->created_at) : null,
                                 'category' => $ct['category_name'],
@@ -921,20 +1052,25 @@ class ApplicationController extends Controller
             }
         }
 
-        $normalizedGenerals = collect($generalApplications)->map(function ($item) {
+        $normalizedGenerals = collect($generalApplications)
+            // Safety filter: exclude custom-scheme categories even if query didn't filter them
+            ->filter(fn($item) => !in_array($item->category ?? ($item instanceof \stdClass ? ($item->category ?? '') : ''), [
+                'Certification Bodies', 'Inspection Bodies', 'Halal Certification Bodies', 'Medical Laboratories'
+            ]))
+            ->map(function ($item) {
             return (object) [
-                'id' => $item->id,
-                'detail_id' => $item->id,
+                'id'          => $item->id,
+                'detail_id'   => $item->id,
                 'source_type' => 'general',
-                'cab_name' => $item->cab_name,
-                'address' => $item->address,
-                'telephone' => $item->telephone,
-                'email' => $item->email,
-                'city' => $item->city,
-                'created_at' => $item->created_at,
-                'category' => $item->category,
+                'cab_name'    => $item->cab_name,
+                'address'     => $item->address,
+                'telephone'   => $item->telephone,
+                'email'       => $item->email,
+                'city'        => $item->city,
+                'created_at'  => $item->created_at,
+                'category'    => $item->category,
             ];
-        });
+        })->values();
 
         $normalizedLabs = collect($labApplications)->map(function ($item) {
             $general = $item->certificationGeneral;
@@ -1215,10 +1351,19 @@ class ApplicationController extends Controller
     public function submitedApplication()
     {
         // 1. Fetch submitted certification general applications
+        // Exclude custom-scheme categories that have their own tables & routes below.
+        $customSchemeCategories = [
+            'Certification Bodies',
+            'Inspection Bodies',
+            'Halal Certification Bodies',
+            'Medical Laboratories',
+        ];
+
         $certifications = CertificationGeneral::with('applicationStatus')
             ->withWhereHas('declaration', function ($query) {
                 $query->whereIn(DB::raw('lower(status)'), ['submitted', 'submited']);
             })
+            ->whereNotIn('category', $customSchemeCategories)
             ->get()
             ->map(function ($item) {
                 return (object)[
@@ -1237,6 +1382,7 @@ class ApplicationController extends Controller
                     'message'      => $item->status == 'Not Approved' && $item->applicationStatus ? $item->applicationStatus->message : '',
                 ];
             });
+
 
         // 2. Fetch submitted Halal Certification Body applications
         $hcbApplications = DB::table('hcb_applications')
@@ -1355,10 +1501,10 @@ class ApplicationController extends Controller
 
                 // Find contact
                 $contact = DB::table('cb_contacts')->where('application_id', $item->id)->first();
-                $cabName = $gen->cab_name ?? $contact->certification_body_name ?? 'Certification Bodies Application';
-                $address = $gen->address ?? $contact->address ?? '-';
-                $telephone = $gen->telephone ?? $contact->telephone ?? '-';
-                $email = $gen->email ?? $contact->email ?? '-';
+                $cabName = $gen?->cab_name ?? $contact?->certification_body_name ?? 'Certification Bodies Application';
+                $address = $gen?->address ?? $contact?->address ?? '-';
+                $telephone = $gen?->telephone ?? $contact?->telephone ?? '-';
+                $email = $gen?->email ?? $contact?->email ?? '-';
 
                 return (object)[
                     'id'           => $item->id,
@@ -1472,32 +1618,73 @@ class ApplicationController extends Controller
             abort(404, 'Certification Bodies Application not found.');
         }
 
-        // Fetch linked CertificationGeneral
-        $general = DB::table('certification_generals')
-            ->where('user_id', $application->created_by)
-            ->where('category', 'Certification Bodies')
-            ->where('application', $application->application_type)
-            ->latest('id')
-            ->first();
+        // Fetch linked CertificationGeneral via direct FK (certification_general_id)
+        $general = null;
+        if (!empty($application->certification_general_id)) {
+            $general = DB::table('certification_generals')
+                ->where('id', $application->certification_general_id)
+                ->first();
+        }
+        // Fallback: search by user + category if FK is empty
+        if (!$general) {
+            $general = DB::table('certification_generals')
+                ->where('user_id', $application->created_by)
+                ->where('category', 'Certification Bodies')
+                ->latest('id')
+                ->first();
+        }
 
-        // Fetch Step Data
+        // Contact / Basic Organisation Info
         $contact = DB::table('cb_contacts')->where('application_id', $id)->first();
-        $parent = DB::table('cb_parent_organizations')->where('application_id', $id)->first();
-        $invoice = DB::table('cb_invoice_addresses')->where('application_id', $id)->first();
-        $consultant = DB::table('cb_consultants')->where('application_id', $id)->first();
-        $staff = DB::table('cb_staff_roles')->where('application_id', $id)->get();
-        $scopes = DB::table('cb_requested_scopes')->where('application_id', $id)->get();
-        $quality = DB::table('cb_quality_systems')->where('application_id', $id)->first();
-        $approvals = DB::table('cb_approvals')->where('application_id', $id)->get();
+
+        // Sub-offices
+        $subOffices = DB::table('cb_sub_offices')->where('application_id', $id)->get();
+
+        // Parent Organisation, Invoice, Consultant
+        $parent      = DB::table('cb_parent_organizations')->where('application_id', $id)->first();
+        $invoice     = DB::table('cb_invoice_addresses')->where('application_id', $id)->first();
+        $consultant  = DB::table('cb_consultants')->where('application_id', $id)->first();
+
+        // Authorized persons & Staff
+        $authorizedPersons  = DB::table('cb_authorized_persons')->where('application_id', $id)->get();
+        $staffRoles         = DB::table('cb_staff_roles')->where('application_id', $id)->get();
+        $managementMembers  = DB::table('cb_management_members')->where('application_id', $id)->get();
+        $permanentAuditors  = DB::table('cb_permanent_auditors')->where('application_id', $id)->get();
+        $freelanceAuditors  = DB::table('cb_freelance_auditors')->where('application_id', $id)->get();
+
+        // Requested Scopes + Standard-specific scope tables
+        $requestedScopes = DB::table('cb_requested_scopes')->where('application_id', $id)->get();
+        $qmsScopes       = DB::table('cb_qms_scopes')->where('application_id', $id)->get();
+        $emsScopes       = DB::table('cb_ems_scopes')->where('application_id', $id)->get();
+        $ohsScopes       = DB::table('cb_ohs_scopes')->where('application_id', $id)->get();
+        $fsmsScopes      = DB::table('cb_fsms_scopes')->where('application_id', $id)->get();
+        $ismsScopes      = DB::table('cb_isms_scopes')->where('application_id', $id)->get();
+        $mdqmsScopes     = DB::table('cb_mdqms_scopes')->where('application_id', $id)->get();
+
+        // Non-compliance
+        $nonCompliances = DB::table('cb_non_compliance')->where('application_id', $id)->get();
+
+        // Other Approvals
+        $otherApprovals = DB::table('cb_other_approvals')->where('application_id', $id)->get();
+
+        // Declaration
         $declaration = DB::table('cb_declarations')->where('application_id', $id)->first();
 
-        // Load Form Schema to match labels dynamically
-        $form = DB::table('application_forms')->where('slug', 'certification-bodies')->first();
+        // Load Form Schema for dynamic labels
+        $form = DB::table('application_forms')
+            ->where('slug', 'certification-bodies')
+            ->orWhere('application_name', 'like', '%Certification Bod%')
+            ->first();
         $formSchema = $form ? json_decode($form->form_schema, true) : null;
 
         return view('admin.application.cb_bodies_view_submited', compact(
-            'application', 'general', 'contact', 'parent', 'invoice', 'consultant',
-            'staff', 'scopes', 'quality', 'approvals', 'declaration', 'formSchema'
+            'application', 'general', 'contact', 'subOffices',
+            'parent', 'invoice', 'consultant',
+            'authorizedPersons', 'staffRoles', 'managementMembers',
+            'permanentAuditors', 'freelanceAuditors',
+            'requestedScopes', 'qmsScopes', 'emsScopes', 'ohsScopes',
+            'fsmsScopes', 'ismsScopes', 'mdqmsScopes',
+            'nonCompliances', 'otherApprovals', 'declaration', 'formSchema'
         ));
     }
 }

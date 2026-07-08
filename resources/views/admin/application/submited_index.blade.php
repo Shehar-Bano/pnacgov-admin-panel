@@ -94,12 +94,17 @@
                                                             View
                                                         </a>
                                                     @elseif($certification->special_type == 'ib')
-                                                        <a href="{{ route('application.submitted.view-ib', $certification->id) }}"
+                                                        <a href="{{ route('application.submited.view-ib', $certification->id) }}"
                                                             type="button" class="btn btn-success btn-sm">
                                                             View
                                                         </a>
                                                     @elseif($certification->special_type == 'mlab')
                                                         <a href="{{ route('application.submited.view-mlab', $certification->id) }}"
+                                                            type="button" class="btn btn-success btn-sm">
+                                                            View
+                                                        </a>
+                                                    @elseif($certification->special_type == 'cb_bodies')
+                                                        <a href="{{ route('application.submited.view-cb-bodies', $certification->id) }}"
                                                             type="button" class="btn btn-success btn-sm">
                                                             View
                                                         </a>

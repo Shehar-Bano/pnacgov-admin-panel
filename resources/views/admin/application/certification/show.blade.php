@@ -451,11 +451,115 @@
 
             @if(!$formSchema || $findSectionIndex(['calibration facility', 'facility form'], -1) !== -1)
             <div class="pnac-section-card card">
-                <div class="pnac-section-header"><h5>{{ $getSectionTitle($calibFacilityIndex, 'Step 5: Calibration Facility') }}</h5><small>Facility and compliance questions</small></div>
+                <div class="pnac-section-header">
+                    <h5>{{ $getSectionTitle($calibFacilityIndex, 'Step 5: Calibration Facility Form') }}</h5>
+                    <small>Facility compliance questions and comments</small>
+                </div>
                 @if($lab)
-                    @php $step5 = $nonEmpty(['Calibration Program Exists'=>$lab->calibration_fully,'Calibration Program Comment'=>$lab->calibration_fully_comment,'Records Maintained'=>$lab->calibration_record,'Records Comment'=>$lab->calibration_record_comment,'Adequate Facilities'=>$lab->calibration_adequate,'Facilities Comment'=>$lab->calibration_adequate_comment,'Documented Procedures'=>$lab->calibration_procedures,'Procedures Comment'=>$lab->calibration_procedures_comment,'Internal Traceability'=>$lab->calibration_internal,'Internal Traceability Comment'=>$lab->calibration_internal_comment,'PNAC Traceability'=>$lab->calibration_pnac,'PNAC Traceability Comment'=>$lab->calibration_pnac_comment,'Other Bodies Traceability'=>$lab->calibration_other_comment,'PT Participation'=>$lab->calibration_lab_comment,'Calibration Consider'=>$lab->calibration_consider,'ISO/IEC 17025 Compliance'=>$lab->calibration_compliance,'Rectified By Date'=>$lab->calibration_rectified]); @endphp
-                    @if(count($step5)) @foreach($step5 as $label=>$value)<div class="pnac-qa"><div class="d-flex justify-content-between align-items-center flex-wrap"><strong>{{ $label }}</strong><span class="badge {{ in_array(strtolower(trim((string)$value)), ['yes','1','true','selected']) ? 'badge-success' : 'badge-secondary' }}">{{ pnacValue($value) }}</span></div></div>@endforeach @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
-                @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
+                    @php
+                        // Each item: [question label, yes/no field, comment field]
+                        $calibQuestions = [
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 0, 'Does the laboratory have a fully documented calibration program for all measuring and test equipment used in or affecting test/calibration results?'),
+                                'answer'  => $lab->calibration_fully ?? null,
+                                'comment' => $lab->calibration_fully_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 1, 'Are calibration records maintained for measuring equipment, including relevant instrumentation?'),
+                                'answer'  => $lab->calibration_record ?? null,
+                                'comment' => $lab->calibration_record_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 2, 'Are facilities adequate to control environment conditions and prevent contamination?'),
+                                'answer'  => $lab->calibration_adequate ?? null,
+                                'comment' => $lab->calibration_adequate_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 3, 'Are documented procedures in place for all calibration activities?'),
+                                'answer'  => $lab->calibration_procedures ?? null,
+                                'comment' => $lab->calibration_procedures_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 4, 'Does the laboratory have internal traceability of measurements to national/international standards?'),
+                                'answer'  => $lab->calibration_internal ?? null,
+                                'comment' => $lab->calibration_internal_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 5, 'Is traceability through PNAC accredited calibration laboratory?'),
+                                'answer'  => $lab->calibration_pnac ?? null,
+                                'comment' => $lab->calibration_pnac_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 6, 'Traceability through other accreditation bodies / National Metrology Institute?'),
+                                'answer'  => null,
+                                'comment' => $lab->calibration_other_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 7, 'Does the laboratory participate in PT / ILC schemes?'),
+                                'answer'  => null,
+                                'comment' => $lab->calibration_lab_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 8, 'Does the laboratory consider itself in compliance with ISO/IEC 17025?'),
+                                'answer'  => $lab->calibration_compliance ?? null,
+                                'comment' => $lab->calibration_compliance_comment ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 9, 'Areas of non-compliance noted'),
+                                'answer'  => null,
+                                'comment' => $lab->calibration_non_compliance ?? null,
+                            ],
+                            [
+                                'q'       => $getFieldLabel($calibFacilityIndex, 10, 'Rectification / target date'),
+                                'answer'  => null,
+                                'comment' => $lab->calibration_rectified ?? null,
+                            ],
+                        ];
+
+                        $hasAnyCalibData = collect($calibQuestions)->contains(
+                            fn($item) => filled($item['answer']) || filled($item['comment'])
+                        );
+                    @endphp
+
+                    @if($hasAnyCalibData)
+                        <div class="p-3">
+                            @foreach($calibQuestions as $item)
+                                @if(filled($item['answer']) || filled($item['comment']))
+                                <div class="pnac-qa mb-2" style="border:1px solid #e5e7eb; border-radius:10px; padding:.85rem 1rem; background:#fafbfc;">
+                                    {{-- Question + Yes/No badge --}}
+                                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+                                        <strong class="text-dark" style="flex:1; font-size:13.5px;">{{ $item['q'] }}</strong>
+                                        @if(filled($item['answer']))
+                                            @php
+                                                $ans = strtolower(trim((string)$item['answer']));
+                                                $isYes = in_array($ans, ['yes','1','true','selected']);
+                                            @endphp
+                                            <span class="badge {{ $isYes ? 'badge-success' : 'badge-danger' }}"
+                                                  style="font-size:12px; padding:.35em .7em; white-space:nowrap; align-self:flex-start;">
+                                                {{ $isYes ? 'Yes' : 'No' }}
+                                            </span>
+                                        @endif
+                                    </div>
+
+                                    {{-- Comment / description --}}
+                                    @if(filled($item['comment']))
+                                        <div class="mt-2 pt-2" style="border-top:1px dashed #e5e7eb;">
+                                            <small class="text-muted d-block mb-1" style="font-size:11px; text-transform:uppercase; letter-spacing:.04em;">Comment / Description</small>
+                                            <div class="text-secondary" style="font-size:13px; line-height:1.6;">
+                                                {!! strip_tags($item['comment'], '<p><br><b><strong><em><ul><li><ol>') !!}
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+                                @endif
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="pnac-empty-state">No calibration facility data has been provided for this section.</div>
+                    @endif
+                @else
+                    <div class="pnac-empty-state">No lab application data found.</div>
+                @endif
             </div>
             @endif
 
