@@ -171,6 +171,16 @@
                                                             type="button" class="btn btn-success btn-sm">
                                                             Detail
                                                         </a>
+                                                    @elseif($certification->source_type === 'inspection_body_applications')
+                                                        <a href="{{ route('application.view.ib', $certification->id) }}"
+                                                            type="button" class="btn btn-success btn-sm">
+                                                            Detail
+                                                        </a>
+                                                    @elseif($certification->source_type === 'mlab_applications')
+                                                        <a href="{{ route('application.view.mlab', $certification->id) }}"
+                                                            type="button" class="btn btn-success btn-sm">
+                                                            Detail
+                                                        </a>
                                                     @else
                                                         <a href="{{ route('application.show', [$certification->detail_id ?? $certification->id, $certification->category]) }}"
                                                             type="button" class="btn btn-success btn-sm">

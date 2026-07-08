@@ -859,12 +859,12 @@
         $mlabIso = $customDetails['iso_compliance'];
         $mlabDecl = $customDetails['declaration'];
 
-        $mlabOrgIndex = $findSectionIndex(['organisation', 'about yourself'], 0);
+        $mlabOrgIndex = $findSectionIndex(['organisation', 'about yourself', 'about yourselves'], 0);
         $mlabStaffIndex = $findSectionIndex(['technical management', 'about your staff'], 1);
-        $mlabScopeIndex = $findSectionIndex(['test scope', 'calibration system'], 2);
-        $mlabCalibIndex = $findSectionIndex(['calibration system', 'iso compliance'], 3);
-        $mlabApprovalsIndex = $findSectionIndex(['other approvals'], 4);
-        $mlabDeclIndex = $findSectionIndex(['declaration', 'declarations'], 5);
+        $mlabScopeIndex = $findSectionIndex(['test scope', 'scope of tests'], 4);
+        $mlabCalibIndex = $findSectionIndex(['calibration system', 'quality system', 'about your quality system'], 8);
+        $mlabApprovalsIndex = $findSectionIndex(['other approvals'], 10);
+        $mlabDeclIndex = $findSectionIndex(['declaration', 'declarations'], 11);
     @endphp
 
     <!-- Step 1: Organisation -->
@@ -883,20 +883,20 @@
                     $getFieldLabel($mlabOrgIndex, 7, 'Contact Mobile') => $mlabOrg->contact_mobile,
                     $getFieldLabel($mlabOrgIndex, 8, 'Parent Organisation') => $mlabOrg->parent_organisation,
                     $getFieldLabel($mlabOrgIndex, 9, 'Parent Relationship') => $mlabOrg->parent_relationship,
-                    $getFieldLabel($mlabOrgIndex, 10, 'Parent Address') => $mlabOrg->parent_address,
-                    $getFieldLabel($mlabOrgIndex, 11, 'Parent Postcode') => $mlabOrg->parent_postcode,
-                    $getFieldLabel($mlabOrgIndex, 12, 'Parent Tel') => $mlabOrg->parent_tel,
-                    $getFieldLabel($mlabOrgIndex, 13, 'Parent Fax') => $mlabOrg->parent_fax,
-                    $getFieldLabel($mlabOrgIndex, 14, 'Invoice Organisation') => $mlabOrg->invoice_organisation,
-                    $getFieldLabel($mlabOrgIndex, 15, 'Invoice Address') => $mlabOrg->invoice_address,
-                    $getFieldLabel($mlabOrgIndex, 16, 'Invoice Postcode') => $mlabOrg->invoice_postcode,
-                    $getFieldLabel($mlabOrgIndex, 17, 'Invoice Tel') => $mlabOrg->invoice_tel,
-                    $getFieldLabel($mlabOrgIndex, 18, 'Invoice Fax') => $mlabOrg->invoice_fax,
-                    $getFieldLabel($mlabOrgIndex, 19, 'Ownership Type') => $mlabOrg->ownership_type,
-                    $getFieldLabel($mlabOrgIndex, 20, 'Registration No') => $mlabOrg->registration_no,
-                    $getFieldLabel($mlabOrgIndex, 21, 'Ownership Other Describe') => $mlabOrg->ownership_other_description,
-                    $getFieldLabel($mlabOrgIndex, 22, 'Testing Main Activity') => $mlabOrg->testing_main_activity,
-                    $getFieldLabel($mlabOrgIndex, 23, 'Main Activity Description') => $mlabOrg->main_activity_description,
+                    $getFieldLabel($mlabOrgIndex, 11, 'Parent Address') => $mlabOrg->parent_address,
+                    $getFieldLabel($mlabOrgIndex, 12, 'Parent Postcode') => $mlabOrg->parent_postcode,
+                    $getFieldLabel($mlabOrgIndex, 13, 'Parent Tel') => $mlabOrg->parent_tel,
+                    $getFieldLabel($mlabOrgIndex, 14, 'Parent Fax') => $mlabOrg->parent_fax,
+                    $getFieldLabel($mlabOrgIndex, 21, 'Invoice Organisation') => $mlabOrg->invoice_organisation,
+                    $getFieldLabel($mlabOrgIndex, 22, 'Invoice Address') => $mlabOrg->invoice_address,
+                    $getFieldLabel($mlabOrgIndex, 23, 'Invoice Postcode') => $mlabOrg->invoice_postcode,
+                    $getFieldLabel($mlabOrgIndex, 24, 'Invoice Tel') => $mlabOrg->invoice_tel,
+                    $getFieldLabel($mlabOrgIndex, 25, 'Invoice Fax') => $mlabOrg->invoice_fax,
+                    $getFieldLabel($mlabOrgIndex, 15, 'Ownership Type') => $mlabOrg->ownership_type,
+                    $getFieldLabel($mlabOrgIndex, 16, 'Registration No') => $mlabOrg->registration_no,
+                    $getFieldLabel($mlabOrgIndex, 17, 'Ownership Other Describe') => $mlabOrg->ownership_other_description,
+                    $getFieldLabel($mlabOrgIndex, 18, 'Testing Main Activity') => $mlabOrg->testing_main_activity,
+                    $getFieldLabel($mlabOrgIndex, 19, 'Main Activity Description') => $mlabOrg->main_activity_description,
                     'Consultant Name' => $mlabOrg->consultant_name,
                     'Consultant Organisation' => $mlabOrg->consultant_organisation,
                     'Consultant Address' => $mlabOrg->consultant_address,

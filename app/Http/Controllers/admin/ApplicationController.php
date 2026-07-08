@@ -1208,4 +1208,296 @@ class ApplicationController extends Controller
             'formSchema'
         ));
     }
+
+    /**
+     * Display a listing of all submitted applications (legacy, HCB, and IB).
+     */
+    public function submitedApplication()
+    {
+        // 1. Fetch submitted certification general applications
+        $certifications = CertificationGeneral::with('applicationStatus')
+            ->withWhereHas('declaration', function ($query) {
+                $query->whereIn(DB::raw('lower(status)'), ['submitted', 'submited']);
+            })
+            ->get()
+            ->map(function ($item) {
+                return (object)[
+                    'id'           => $item->id,
+                    'is_special'   => false,
+                    'special_type' => null,
+                    'cab_name'     => $item->cab_name,
+                    'address'      => $item->address,
+                    'telephone'    => $item->telephone,
+                    'email'        => $item->email,
+                    'city'         => $item->city,
+                    'created_at'   => $item->created_at,
+                    'category'     => $item->category,
+                    'application'  => $item->application,
+                    'status'       => $item->status,
+                    'message'      => $item->status == 'Not Approved' && $item->applicationStatus ? $item->applicationStatus->message : '',
+                ];
+            });
+
+        // 2. Fetch submitted Halal Certification Body applications
+        $hcbApplications = DB::table('hcb_applications')
+            ->join('hcb_basic_information', 'hcb_applications.id', '=', 'hcb_basic_information.application_id')
+            ->whereIn(DB::raw('lower(hcb_applications.status)'), ['submitted', 'submited'])
+            ->select(
+                'hcb_applications.id',
+                'hcb_basic_information.organization_name as cab_name',
+                'hcb_basic_information.address',
+                'hcb_basic_information.telephone',
+                'hcb_basic_information.contact_email as email',
+                'hcb_applications.created_at',
+                'hcb_applications.scheme_name as category',
+                'hcb_applications.application_type as application',
+                'hcb_applications.status'
+            )
+            ->get()
+            ->map(function ($item) {
+                return (object)[
+                    'id'           => $item->id,
+                    'is_special'   => true,
+                    'special_type' => 'hcb',
+                    'cab_name'     => $item->cab_name,
+                    'address'      => $item->address,
+                    'telephone'    => $item->telephone,
+                    'email'        => $item->email,
+                    'city'         => '-',
+                    'created_at'   => $item->created_at ? Carbon::parse($item->created_at) : null,
+                    'category'     => $item->category,
+                    'application'  => $item->application,
+                    'status'       => $item->status,
+                    'message'      => '',
+                ];
+            });
+
+        // 3. Fetch submitted Inspection Body applications
+        $ibApplications = DB::table('inspection_body_applications')
+            ->join('inspection_body_organizations', 'inspection_body_applications.id', '=', 'inspection_body_organizations.application_id')
+            ->whereIn(DB::raw('lower(inspection_body_applications.status)'), ['submitted', 'submited'])
+            ->select(
+                'inspection_body_applications.id',
+                'inspection_body_organizations.inspection_body_name as cab_name',
+                'inspection_body_organizations.address',
+                'inspection_body_organizations.telephone',
+                'inspection_body_organizations.contact_email as email',
+                'inspection_body_applications.created_at',
+                'inspection_body_applications.scheme_name as category',
+                'inspection_body_applications.application_type as application',
+                'inspection_body_applications.status'
+            )
+            ->get()
+            ->map(function ($item) {
+                return (object)[
+                    'id'           => $item->id,
+                    'is_special'   => true,
+                    'special_type' => 'ib',
+                    'cab_name'     => $item->cab_name,
+                    'address'      => $item->address,
+                    'telephone'    => $item->telephone,
+                    'email'        => $item->email,
+                    'city'         => '-',
+                    'created_at'   => $item->created_at ? Carbon::parse($item->created_at) : null,
+                    'category'     => $item->category,
+                    'application'  => $item->application,
+                    'status'       => $item->status,
+                    'message'      => '',
+                ];
+            });
+
+        // 4. Fetch submitted Medical Laboratory applications
+        $mlabApplications = DB::table('mlab_applications')
+            ->leftJoin('mlab_step1_organisation', 'mlab_applications.id', '=', 'mlab_step1_organisation.mlab_application_id')
+            ->whereIn(DB::raw('lower(mlab_applications.status)'), ['submitted', 'submited'])
+            ->select(
+                'mlab_applications.id',
+                'mlab_applications.organisation_name as cab_name',
+                'mlab_applications.lab_address as address',
+                'mlab_step1_organisation.contact_tel as telephone',
+                'mlab_step1_organisation.contact_email as email',
+                'mlab_applications.created_at',
+                'mlab_applications.scheme_name as category',
+                'mlab_applications.application_type as application',
+                'mlab_applications.status'
+            )
+            ->get()
+            ->map(function ($item) {
+                return (object)[
+                    'id'           => $item->id,
+                    'is_special'   => true,
+                    'special_type' => 'mlab',
+                    'cab_name'     => $item->cab_name ?: 'Medical Lab Application',
+                    'address'      => $item->address ?: '-',
+                    'telephone'    => $item->telephone ?: '-',
+                    'email'        => $item->email ?: '-',
+                    'city'         => '-',
+                    'created_at'   => $item->created_at ? Carbon::parse($item->created_at) : null,
+                    'category'     => $item->category,
+                    'application'  => $item->application,
+                    'status'       => $item->status,
+                    'message'      => '',
+                ];
+            });
+
+        // 5. Fetch submitted Certification Bodies applications
+        $cbApplications = DB::table('cb_applications')
+            ->whereIn(DB::raw('lower(cb_applications.status)'), ['submitted', 'submited'])
+            ->get()
+            ->map(function ($item) {
+                // Find linked CertificationGeneral
+                $gen = DB::table('certification_generals')
+                    ->where('user_id', $item->created_by)
+                    ->where('category', 'Certification Bodies')
+                    ->where('application', $item->application_type)
+                    ->latest('id')
+                    ->first();
+
+                // Find contact
+                $contact = DB::table('cb_contacts')->where('application_id', $item->id)->first();
+                $cabName = $gen->cab_name ?? $contact->certification_body_name ?? 'Certification Bodies Application';
+                $address = $gen->address ?? $contact->address ?? '-';
+                $telephone = $gen->telephone ?? $contact->telephone ?? '-';
+                $email = $gen->email ?? $contact->email ?? '-';
+
+                return (object)[
+                    'id'           => $item->id,
+                    'is_special'   => true,
+                    'special_type' => 'cb_bodies',
+                    'cab_name'     => $cabName,
+                    'address'      => $address,
+                    'telephone'    => $telephone,
+                    'email'        => $email,
+                    'city'         => $gen ? $gen->city : '-',
+                    'created_at'   => $item->created_at ? Carbon::parse($item->created_at) : null,
+                    'category'     => $item->scheme_name,
+                    'application'  => $item->application_type,
+                    'status'       => $item->status,
+                    'message'      => '',
+                ];
+            });
+
+        // 6. Merge all collections
+        $allApplications = $certifications
+            ->merge($hcbApplications)
+            ->merge($ibApplications)
+            ->merge($mlabApplications)
+            ->merge($cbApplications)
+            ->sortByDesc('created_at');
+
+        return view('admin.application.submited_index', ['certifications' => $allApplications]);
+    }
+
+    /**
+     * View a submitted legacy application.
+     */
+    public function viewSubmitedApplication($id, $category = null)
+    {
+        return $this->applicationShow($id, $category);
+    }
+
+    /**
+     * View a submitted Inspection Body application.
+     */
+    public function viewSubmitedIbApplication($id)
+    {
+        // Fetch Master Application
+        $application = DB::table('inspection_body_applications')->where('id', $id)->first();
+        if (!$application) {
+            abort(404, 'Inspection Body Application not found.');
+        }
+
+        // Fetch Step Data with correct column mappings
+        $org = DB::table('inspection_body_organizations')->where('application_id', $id)->first();
+        $staff = DB::table('inspection_body_staff')->where('application_id', $id)->get();
+        $inspectors = DB::table('inspection_body_inspectors')->where('application_id', $id)->get();
+        $freelanceInspectors = DB::table('inspection_body_freelance_inspectors')->where('application_id', $id)->get();
+        $scopes = DB::table('inspection_body_scopes')->where('application_id', $id)->get();
+        $equipment = DB::table('inspection_body_equipment')->where('application_id', $id)->get();
+        $declaration = DB::table('inspection_body_declarations')->where('application_id', $id)->first();
+
+        // Load Form Schema to match labels dynamically
+        $form = DB::table('application_forms')->where('slug', 'inspection-bodies')->first();
+        $formSchema = $form ? json_decode($form->form_schema, true) : null;
+
+        return view('admin.application.inspection_view_submited', compact(
+            'application', 'org', 'staff', 'inspectors', 'freelanceInspectors',
+            'scopes', 'equipment', 'declaration', 'formSchema'
+        ));
+    }
+
+    /**
+     * View a submitted Medical Laboratory application.
+     */
+    public function viewSubmitedMlabApplication($id)
+    {
+        // Fetch Master Application
+        $application = DB::table('mlab_applications')->where('id', $id)->first();
+        if (!$application) {
+            abort(404, 'Medical Laboratory Application not found.');
+        }
+
+        // Fetch Step Data
+        $step1 = DB::table('mlab_step1_organisation')->where('mlab_application_id', $id)->first();
+        $techMgmt = DB::table('mlab_technical_management')->where('mlab_application_id', $id)->get();
+        $qm = DB::table('mlab_quality_manager')->where('mlab_application_id', $id)->get();
+        $staff = DB::table('mlab_lab_staff')->where('mlab_application_id', $id)->get();
+        $scopes = DB::table('mlab_scope_tests')->where('mlab_application_id', $id)->get();
+        $equipment = DB::table('mlab_equipment')->where('mlab_application_id', $id)->get();
+        $materials = DB::table('mlab_reference_materials')->where('mlab_application_id', $id)->get();
+        $ptLogs = DB::table('mlab_proficiency_testing')->where('mlab_application_id', $id)->get();
+        $calibration = DB::table('mlab_calibration_system')->where('mlab_application_id', $id)->first();
+        $iso = DB::table('mlab_iso_compliance')->where('mlab_application_id', $id)->first();
+        $otherApprovals = DB::table('mlab_other_approvals')->where('mlab_application_id', $id)->get();
+        $declaration = DB::table('mlab_declarations')->where('mlab_application_id', $id)->first();
+
+        // Load Form Schema to match labels dynamically
+        $form = DB::table('application_forms')->where('slug', 'medical-laboratories')->first();
+        $formSchema = $form ? json_decode($form->form_schema, true) : null;
+
+        return view('admin.application.medical_lab_view_submited', compact(
+            'application', 'step1', 'techMgmt', 'qm', 'staff', 'scopes',
+            'equipment', 'materials', 'ptLogs', 'calibration', 'iso', 'otherApprovals', 'declaration', 'formSchema'
+        ));
+    }
+
+    /**
+     * View a submitted Certification Bodies application.
+     */
+    public function viewSubmitedCbBodiesApplication($id)
+    {
+        // Fetch Master Application
+        $application = DB::table('cb_applications')->where('id', $id)->first();
+        if (!$application) {
+            abort(404, 'Certification Bodies Application not found.');
+        }
+
+        // Fetch linked CertificationGeneral
+        $general = DB::table('certification_generals')
+            ->where('user_id', $application->created_by)
+            ->where('category', 'Certification Bodies')
+            ->where('application', $application->application_type)
+            ->latest('id')
+            ->first();
+
+        // Fetch Step Data
+        $contact = DB::table('cb_contacts')->where('application_id', $id)->first();
+        $parent = DB::table('cb_parent_organizations')->where('application_id', $id)->first();
+        $invoice = DB::table('cb_invoice_addresses')->where('application_id', $id)->first();
+        $consultant = DB::table('cb_consultants')->where('application_id', $id)->first();
+        $staff = DB::table('cb_staff_roles')->where('application_id', $id)->get();
+        $scopes = DB::table('cb_requested_scopes')->where('application_id', $id)->get();
+        $quality = DB::table('cb_quality_systems')->where('application_id', $id)->first();
+        $approvals = DB::table('cb_approvals')->where('application_id', $id)->get();
+        $declaration = DB::table('cb_declarations')->where('application_id', $id)->first();
+
+        // Load Form Schema to match labels dynamically
+        $form = DB::table('application_forms')->where('slug', 'certification-bodies')->first();
+        $formSchema = $form ? json_decode($form->form_schema, true) : null;
+
+        return view('admin.application.cb_bodies_view_submited', compact(
+            'application', 'general', 'contact', 'parent', 'invoice', 'consultant',
+            'staff', 'scopes', 'quality', 'approvals', 'declaration', 'formSchema'
+        ));
+    }
 }

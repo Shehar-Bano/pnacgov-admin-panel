@@ -116,6 +116,24 @@ Route::middleware('auth')->group(function () {
         Route::get('/get-departments-by-role/{roleName}', 'getDepartmentsByRole');
 
         Route::get('view/hcb/{id}', 'viewSubmitedHcbApplication')->name('view.hcb');
+        Route::get('view/ib/{id}', 'viewSubmitedIbApplication')->name('view.ib');
+        Route::get('view/mlab/{id}', 'viewSubmitedMlabApplication')->name('view.mlab');
+        Route::get('view/cb-bodies/{id}', 'viewSubmitedCbBodiesApplication')->name('view.cb-bodies');
+
+        Route::get('submited', 'submitedApplication')->name('submited.index');
+        Route::get('submited/view/{id}/{category?}', 'viewSubmitedApplication')->name('submited.view');
+        Route::get('submited/view-hcb/{id}', 'viewSubmitedHcbApplication')->name('submited.view-hcb');
+        Route::get('submited/view-ib/{id}', 'viewSubmitedIbApplication')->name('submited.view-ib');
+        Route::get('submited/view-mlab/{id}', 'viewSubmitedMlabApplication')->name('submited.view-mlab');
+        Route::get('submited/view-cb-bodies/{id}', 'viewSubmitedCbBodiesApplication')->name('submited.view-cb-bodies');
+
+        // Spelling fallbacks (double-t)
+        Route::get('submitted', 'submitedApplication')->name('submitted.index');
+        Route::get('submitted/view/{id}/{category?}', 'viewSubmitedApplication')->name('submitted.view');
+        Route::get('submitted/view-hcb/{id}', 'viewSubmitedHcbApplication')->name('submitted.view-hcb');
+        Route::get('submitted/view-ib/{id}', 'viewSubmitedIbApplication')->name('submitted.view-ib');
+        Route::get('submitted/view-mlab/{id}', 'viewSubmitedMlabApplication')->name('submitted.view-mlab');
+        Route::get('submitted/view-cb-bodies/{id}', 'viewSubmitedCbBodiesApplication')->name('submitted.view-cb-bodies');
     });
 
     Route::get('category-filter/{category}', [ApplicationController::class, 'categoryFilter'])->name('category.filter');
