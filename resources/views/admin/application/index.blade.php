@@ -166,10 +166,33 @@
                                             <td>{{ $certification->category }}</td>
                                             <td>
                                                 @can('view application')
-                                                    <a href="{{ route('application.show', [$certification->detail_id ?? $certification->id, 'category' => $certification->category]) }}"
-                                                        type="button" class="btn btn-success btn-sm">
-                                                        Detail
-                                                    </a>
+                                                    @if ($certification->source_type === 'hcb_applications')
+                                                        <a href="{{ route('application.view.hcb', $certification->id) }}"
+                                                            type="button" class="btn btn-success btn-sm">
+                                                            Detail
+                                                        </a>
+                                                    @elseif($certification->source_type === 'inspection_body_applications')
+                                                        <a href="{{ route('application.view.ib', $certification->id) }}"
+                                                            type="button" class="btn btn-success btn-sm">
+                                                            Detail
+                                                        </a>
+                                                    @elseif($certification->source_type === 'mlab_applications')
+                                                        <a href="{{ route('application.view.mlab', $certification->id) }}"
+                                                            type="button" class="btn btn-success btn-sm">
+                                                            Detail
+                                                        </a>
+                                                    @elseif($certification->source_type === 'cb_applications')
+                                                        <a href="{{ route('application.view.cb-bodies', $certification->id) }}"
+                                                            type="button" class="btn btn-success btn-sm">
+                                                            Detail
+                                                        </a>
+                                                    @else
+                                                        {{-- @dd($certification->source_type) --}}
+                                                        <a href="{{ route('application.show', [$certification->detail_id ?? $certification->id, $certification->category]) }}"
+                                                            type="button" class="btn btn-success btn-sm">
+                                                            Detail
+                                                        </a>
+                                                    @endif
                                                 @endcan
 
                                                 {{-- @can('forward application')

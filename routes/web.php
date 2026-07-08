@@ -10,18 +10,21 @@ use App\Http\Controllers\admin\CABCycleController;
 use App\Http\Controllers\admin\Category22000Controller;
 use App\Http\Controllers\admin\CertificationIAFCodeController;
 use App\Http\Controllers\admin\CertificationIAFMD9Controller;
-use App\Http\Controllers\admin\DocumentController;
-use App\Http\Controllers\admin\PermissionController;
-use App\Http\Controllers\admin\RoleController;
-use App\Http\Controllers\admin\SchemeController;
-use App\Http\Controllers\admin\UserController;
 use App\Http\Controllers\admin\ClientSatisficationController;
 use App\Http\Controllers\admin\Cluster22000Controller;
 use App\Http\Controllers\admin\DashboardContoller;
+use App\Http\Controllers\admin\DocumentController;
 use App\Http\Controllers\admin\FillFormClausesController;
+use App\Http\Controllers\admin\FindingController;
 use App\Http\Controllers\admin\IAFMD1622000Controller;
 use App\Http\Controllers\admin\InvoiceController;
 use App\Http\Controllers\admin\MainTechnical13485Controller;
+use App\Http\Controllers\admin\NCGradingController;
+use App\Http\Controllers\admin\PermissionController;
+use App\Http\Controllers\admin\ReferralClauseController;
+use App\Http\Controllers\admin\RoleController;
+use App\Http\Controllers\admin\SchemeController;
+use App\Http\Controllers\admin\StandardClauseController;
 use App\Http\Controllers\admin\StandardClausesController;
 use App\Http\Controllers\admin\SubCategory22000Controller;
 use App\Http\Controllers\admin\SubFieldController;
@@ -29,15 +32,11 @@ use App\Http\Controllers\admin\SubSchemeController;
 use App\Http\Controllers\admin\TechnicalAreaController;
 use App\Http\Controllers\admin\TechnicalClusterController;
 use App\Http\Controllers\admin\TestingFieldController;
+use App\Http\Controllers\admin\UserController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\ProfileController;
-use App\Models\CertificationIafMd9;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
-use App\Http\Controllers\admin\StandardClauseController;
-use App\Http\Controllers\admin\FindingController;
-use App\Http\Controllers\admin\ReferralClauseController;
-use App\Http\Controllers\admin\NCGradingController;
+use Illuminate\Support\Facades\Route;
 
 // /*
 // |--------------------------------------------------------------------------
@@ -49,12 +48,11 @@ use App\Http\Controllers\admin\NCGradingController;
 // | be assigned to the "web" middleware group. Make something great!
 // |
 
- Route::get('/optimize', function () {
-     Artisan::call('optimize');
-     return 'optimized link created successfullyyyy!';
- });
+Route::get('/optimize', function () {
+    Artisan::call('optimize');
 
-
+    return 'optimized link created successfullyyyy!';
+});
 
 Route::get('/', function () {
     return view('welcome');
@@ -77,7 +75,7 @@ Route::get('/unauthorized', function () {
 })->name('unauthorized');
 
 Route::middleware('auth')->group(function () {
-    Route::post('change/level/{id}', [AssessorController::class,'changeStatusLevel']);
+    Route::post('change/level/{id}', [AssessorController::class, 'changeStatusLevel']);
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -95,7 +93,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin-user/update/{id}', [UserController::class, 'adminUserUpdate'])->name('admin.user.update');
     Route::get('/admin-user/destroy/{id}', [UserController::class, 'adminUserDestroy'])->name('admin.user.destroy');
 
-
     // Admin User
     Route::get('/user/index', [UserController::class, 'userIndex'])->name('user.index');
     Route::get('/user/show/{id}', [UserController::class, 'userShow'])->name('user.show');
@@ -106,7 +103,7 @@ Route::middleware('auth')->group(function () {
         Route::get('create', 'applicationCreate')->name('create');
         Route::post('store', 'applicationStore')->name('store');
         Route::get('edit/{id}/{category}', 'applicationEdit')->name('edit');
-        Route::get('show/{id}/{category}', 'applicationShow')->name('show');
+        Route::get('show/{id}/{category?}', 'applicationShow')->name('show');
         Route::post('update/{id}', 'applicationUpdate')->name('update');
         Route::delete('destroy/{id}/{category}', 'applicationDestroy')->name('destroy');
 
@@ -118,9 +115,26 @@ Route::middleware('auth')->group(function () {
         Route::post('approved-status/{id}', 'applicationApprovedStatus')->name('approved.status');
         Route::get('/get-departments-by-role/{roleName}', 'getDepartmentsByRole');
 
+        Route::get('view/hcb/{id}', 'viewSubmitedHcbApplication')->name('view.hcb');
+        Route::get('view/ib/{id}', 'viewSubmitedIbApplication')->name('view.ib');
+        Route::get('view/mlab/{id}', 'viewSubmitedMlabApplication')->name('view.mlab');
+        Route::get('view/cb-bodies/{id}', 'viewSubmitedCbBodiesApplication')->name('view.cb-bodies');
 
+        Route::get('submited', 'submitedApplication')->name('submited.index');
+        Route::get('submited/view/{id}/{category?}', 'viewSubmitedApplication')->name('submited.view');
+        Route::get('submited/view-hcb/{id}', 'viewSubmitedHcbApplication')->name('submited.view-hcb');
+        Route::get('submited/view-ib/{id}', 'viewSubmitedIbApplication')->name('submited.view-ib');
+        Route::get('submited/view-mlab/{id}', 'viewSubmitedMlabApplication')->name('submited.view-mlab');
+        Route::get('submited/view-cb-bodies/{id}', 'viewSubmitedCbBodiesApplication')->name('submited.view-cb-bodies');
+
+        // Spelling fallbacks (double-t)
+        Route::get('submitted', 'submitedApplication')->name('submitted.index');
+        Route::get('submitted/view/{id}/{category?}', 'viewSubmitedApplication')->name('submitted.view');
+        Route::get('submitted/view-hcb/{id}', 'viewSubmitedHcbApplication')->name('submitted.view-hcb');
+        Route::get('submitted/view-ib/{id}', 'viewSubmitedIbApplication')->name('submitted.view-ib');
+        Route::get('submitted/view-mlab/{id}', 'viewSubmitedMlabApplication')->name('submitted.view-mlab');
+        Route::get('submitted/view-cb-bodies/{id}', 'viewSubmitedCbBodiesApplication')->name('submitted.view-cb-bodies');
     });
-    
 
     Route::get('category-filter/{category}', [ApplicationController::class, 'categoryFilter'])->name('category.filter');
 
@@ -140,7 +154,6 @@ Route::middleware('auth')->group(function () {
 
     // Role
     Route::resource('role', RoleController::class);
-
 
     // Scheme
     Route::resource('scheme', SchemeController::class);
@@ -182,8 +195,6 @@ Route::middleware('auth')->group(function () {
         Route::get('detail/{id}', 'assessorDetail')->name('detail');
         Route::get('accreditation/show/{id}/{user_id}', 'accreditationShow')->name('accreditation.show');
         Route::post('change/status/{id}', 'changeStatus')->name('change.status');
-        
-        
 
     });
 
@@ -238,7 +249,6 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/get/{code}', 'getIafCodeById')->name('fetch');
 
-
     });
     Route::controller(TechnicalClusterController::class)->prefix('technical-cluster')->as('technical-cluster.')->group(function () {
         Route::get('index', 'index')->name('index');
@@ -288,33 +298,31 @@ Route::middleware('auth')->group(function () {
         Route::get('invoice/{id}/download', 'downloadInvoice')->name('download');
 
     });
-        
-        Route::get('/standard-clauses', [StandardClauseController::class, 'standardClausesIndex'])->name('dashboard.standardClauses');
-        Route::post('/standard-clauses/store', [StandardClauseController::class, 'standardClausesStore'])->name('standard-clauses.store');
-        Route::patch('/standard-clauses/update/{id}', [StandardClauseController::class, 'standardClausesUpdate'])->name('standard-clause.update');
-        Route::delete('/standard-clauses/delete/{id}', [StandardClauseController::class, 'standardClausesDestroy'])->name('standard-clause.delete');
 
-        Route::get('/nc-grading/index', [NCGradingController::class, 'ncGradingIndex'])->name('dashboard.ncGrading');
-        Route::post('/nc-grading/store', [NCGradingController::class, 'ncGradingStore'])->name('nc-grading.store');
-        Route::patch('/nc-grading/update/{id}', [NCGradingController::class, 'ncGradingUpdate'])->name('nc-grading.update');
-        Route::delete('/nc-grading/delete/{id}', [NCGradingController::class, 'ncGradingDestroy'])->name('nc-grading.delete');
+    Route::get('/standard-clauses', [StandardClauseController::class, 'standardClausesIndex'])->name('dashboard.standardClauses');
+    Route::post('/standard-clauses/store', [StandardClauseController::class, 'standardClausesStore'])->name('standard-clauses.store');
+    Route::patch('/standard-clauses/update/{id}', [StandardClauseController::class, 'standardClausesUpdate'])->name('standard-clause.update');
+    Route::delete('/standard-clauses/delete/{id}', [StandardClauseController::class, 'standardClausesDestroy'])->name('standard-clause.delete');
 
-        Route::get('/Referral-Clauses', [ReferralClauseController::class, 'standardClausesIndex'])->name('dashboard.referralClause');
-        Route::post('/Referral-Clauses/store', [ReferralClauseController::class, 'standardClausesStore'])->name('referralClause.store');
-        Route::patch('/Referral-Clauses/update/{id}', [ReferralClauseController::class, 'standardClausesUpdate'])->name('referralClause.update');
-        Route::delete('/Referral-Clauses/delete/{id}', [ReferralClauseController::class, 'standardClausesDestroy'])->name('referralClause.delete');
+    Route::get('/nc-grading/index', [NCGradingController::class, 'ncGradingIndex'])->name('dashboard.ncGrading');
+    Route::post('/nc-grading/store', [NCGradingController::class, 'ncGradingStore'])->name('nc-grading.store');
+    Route::patch('/nc-grading/update/{id}', [NCGradingController::class, 'ncGradingUpdate'])->name('nc-grading.update');
+    Route::delete('/nc-grading/delete/{id}', [NCGradingController::class, 'ncGradingDestroy'])->name('nc-grading.delete');
 
-        Route::get('/Finding', [FindingController::class, 'standardClausesIndex'])->name('dashboard.finding');
-        Route::post('/Finding/store', [FindingController::class, 'standardClausesStore'])->name('finding.store');
-        Route::patch('/Finding/update/{id}', [FindingController::class, 'standardClausesUpdate'])->name('finding.update');
-        Route::delete('/Finding/delete/{id}', [FindingController::class, 'standardClausesDestroy'])->name('finding.delete');
+    Route::get('/Referral-Clauses', [ReferralClauseController::class, 'standardClausesIndex'])->name('dashboard.referralClause');
+    Route::post('/Referral-Clauses/store', [ReferralClauseController::class, 'standardClausesStore'])->name('referralClause.store');
+    Route::patch('/Referral-Clauses/update/{id}', [ReferralClauseController::class, 'standardClausesUpdate'])->name('referralClause.update');
+    Route::delete('/Referral-Clauses/delete/{id}', [ReferralClauseController::class, 'standardClausesDestroy'])->name('referralClause.delete');
+
+    Route::get('/Finding', [FindingController::class, 'standardClausesIndex'])->name('dashboard.finding');
+    Route::post('/Finding/store', [FindingController::class, 'standardClausesStore'])->name('finding.store');
+    Route::patch('/Finding/update/{id}', [FindingController::class, 'standardClausesUpdate'])->name('finding.update');
+    Route::delete('/Finding/delete/{id}', [FindingController::class, 'standardClausesDestroy'])->name('finding.delete');
 
     Route::resource('cluster-22000', Cluster22000Controller::class);
     Route::resource('category-22000', Category22000Controller::class);
     Route::resource('sub-category-22000', SubCategory22000Controller::class);
     Route::resource('iaf-md16-22000', IAFMD1622000Controller::class);
-
-
 
 });
 
