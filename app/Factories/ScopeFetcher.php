@@ -100,8 +100,16 @@ class ScopeFetcher
             ];
 
         case 'Personnel Certification Bodies':
+            $labId = \DB::table('application_for_labs')->where('certification_general_id', $generalId)->value('id');
+            $scopesData = collect();
+            if ($labId) {
+                $scopesData = \DB::table('personnel_certification_scopes')->where('application_id', $labId)->get();
+            }
+            if ($scopesData->isEmpty()) {
+                $scopesData = \DB::table('personnel_scopes')->where('certification_general_id', $generalId)->get();
+            }
             return [
-                'personnel' => \DB::table('personnel_scopes')->where('certification_general_id', $generalId)->get(),
+                'personnel' => $scopesData,
             ];
 
         case 'Product Certification Bodies':
