@@ -2,20 +2,17 @@
 
 namespace App\Http\Controllers\admin;
 
-use App\Factories\ScopeFactory;
 use App\Factories\ScopeFetcher;
 use App\Http\Controllers\Controller;
 use App\Models\ApplicationForLab;
+use App\Models\ApplicationForm;
 use App\Models\ApplicationStatus;
 use App\Models\ApplicationTransfer;
 use App\Models\AssessmentPlan;
 use App\Models\CertificationBody;
 use App\Models\CertificationDeclaration;
-use App\Models\CertificationEmployee;
 use App\Models\CertificationGeneral;
-use App\Models\CertificationScope;
 use App\Models\Document;
-use App\Models\DocumentDetail;
 use App\Models\HalalCertificationBody;
 use App\Models\InspectionBody;
 use App\Models\MedicalLaboratory;
@@ -24,20 +21,19 @@ use App\Models\PersonnelCertification;
 use App\Models\ProductCertification;
 use App\Models\ProficiencyTesting;
 use App\Models\Role;
-use App\Models\User;
 use App\Models\Scheme;
+use App\Models\User;
 use App\Models\UserAccount;
-use Illuminate\Auth\Events\Registered;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Routing\MiddlewareNameResolver;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Barryvdh\DomPDF\Facade\Pdf;
-
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class ApplicationController extends Controller
 {
-
     public function __construct()
     {
         $this->middleware('permission:view application')->only(['applicationIndex']);
@@ -46,7 +42,6 @@ class ApplicationController extends Controller
         // $this->middleware(['permission:view Application'])->only(['applicationIndex']);
         // $this->middleware('permission:delete Application')->only(['applicationDestroy']);
     }
-
 
     public function applicationIndex()
     {
@@ -62,7 +57,7 @@ class ApplicationController extends Controller
             'assessmentType',
             'cabCycle',
             'general',
-            'assesssorUser'
+            'assesssorUser',
         ])->get()->filter(function ($assessment) use ($userRole, &$approvalCount) {
             $transfer = $assessment->latestTransfers;
 
@@ -70,6 +65,7 @@ class ApplicationController extends Controller
                 if ($assessment->general && $assessment->status === 0) {
                     $approvalCount++;
                 }
+
                 return true;
             }
 
@@ -132,7 +128,7 @@ class ApplicationController extends Controller
                         'address' => 'cb_contacts.address',
                         'telephone' => 'cb_contacts.telephone',
                         'email' => 'cb_contacts.email',
-                    ]
+                    ],
                 ],
                 [
                     'table' => 'inspection_body_applications',
@@ -144,7 +140,7 @@ class ApplicationController extends Controller
                         'address' => 'inspection_body_organizations.address',
                         'telephone' => 'inspection_body_organizations.telephone',
                         'email' => 'inspection_body_organizations.contact_email',
-                    ]
+                    ],
                 ],
                 [
                     'table' => 'hcb_applications',
@@ -156,7 +152,7 @@ class ApplicationController extends Controller
                         'address' => 'hcb_basic_information.address',
                         'telephone' => 'hcb_basic_information.telephone',
                         'email' => 'hcb_basic_information.contact_email',
-                    ]
+                    ],
                 ],
                 [
                     'table' => 'mlab_applications',
@@ -168,26 +164,26 @@ class ApplicationController extends Controller
                         'address' => 'mlab_step1_organisation.contact_address',
                         'telephone' => 'mlab_step1_organisation.contact_tel',
                         'email' => 'mlab_step1_organisation.contact_email',
-                    ]
-                ]
+                    ],
+                ],
             ];
 
             foreach ($customTables as $ct) {
-                if (\Schema::hasTable($ct['table']) && \Schema::hasTable($ct['join_table'])) {
-                    $results = \DB::table($ct['table'])
-                        ->leftJoin($ct['join_table'], $ct['table'] . '.id', '=', $ct['join_table'] . '.' . $ct['join_key'])
+                if (Schema::hasTable($ct['table']) && Schema::hasTable($ct['join_table'])) {
+                    $results = DB::table($ct['table'])
+                        ->leftJoin($ct['join_table'], $ct['table'].'.id', '=', $ct['join_table'].'.'.$ct['join_key'])
                         ->select(
-                            $ct['table'] . '.id',
-                            $ct['table'] . '.status',
-                            $ct['table'] . '.created_at',
-                            $ct['fields']['cab_name'] . ' as cab_name',
-                            $ct['fields']['address'] . ' as address',
-                            $ct['fields']['telephone'] . ' as telephone',
-                            $ct['fields']['email'] . ' as email'
+                            $ct['table'].'.id',
+                            $ct['table'].'.status',
+                            $ct['table'].'.created_at',
+                            $ct['fields']['cab_name'].' as cab_name',
+                            $ct['fields']['address'].' as address',
+                            $ct['fields']['telephone'].' as telephone',
+                            $ct['fields']['email'].' as email'
                         )->get();
 
                     foreach ($results as $item) {
-                        $normalizedCustom->push((object)[
+                        $normalizedCustom->push((object) [
                             'id' => $item->id,
                             'detail_id' => $item->id,
                             'source_type' => $ct['table'],
@@ -196,7 +192,7 @@ class ApplicationController extends Controller
                             'telephone' => $item->telephone ?: 'N/A',
                             'email' => $item->email ?: 'N/A',
                             'city' => 'N/A',
-                            'created_at' => $item->created_at ? \Carbon\Carbon::parse($item->created_at) : null,
+                            'created_at' => $item->created_at ? Carbon::parse($item->created_at) : null,
                             'category' => $ct['category_name'],
                         ]);
                     }
@@ -211,11 +207,11 @@ class ApplicationController extends Controller
                 'latestTransfers',
                 'declaration' => function ($query) {
                     $query->where('status', 'submited');
-                }
+                },
             ])->get()->filter(function ($certification) use ($userId, &$pendingCount) {
                 $transfer = $certification->latestTransfers;
 
-                if (!$transfer) {
+                if (! $transfer) {
                     return false;
                 }
 
@@ -253,7 +249,6 @@ class ApplicationController extends Controller
         return view('admin.application.index', compact('schemes', 'certifications', 'user', 'pendingCount', 'approvalCount', 'categoryCounts'));
     }
 
-
     public function applicationShow($id, $category)
     {
         $labCategories = [
@@ -267,31 +262,39 @@ class ApplicationController extends Controller
             'Personnel Certification Bodies',
             'Inspection Bodies',
             'Halal Certification Bodies',
-            'Medical Laboratories'
+            'Medical Laboratories',
         ];
-        $isLabCategoryFromUrl = in_array($category, $labCategories, true);
+        $customCategories = ['Halal Certification Bodies', 'Inspection Bodies', 'Medical Laboratories', 'Certification Bodies'];
+        $application = null;
 
-        // Primary flow: route id represents certification_generals.id
-        $application = CertificationGeneral::with(['applicationStatus', 'labApplication'])->find($id);
-        $labApplication = null;
-
-        // Backward compatibility: old links may pass application_for_labs.id
-        if (!$application && $isLabCategoryFromUrl) {
-            $labById = ApplicationForLab::with('certificationGeneral.applicationStatus')->findOrFail($id);
-            $application = $labById->certificationGeneral;
-            $labApplication = $labById;
-        }
-
-        $form = \App\Models\ApplicationForm::where('application_name', $category)
-            ->orWhere('slug', \Str::slug($category))
-            ->first();
-
-        // Custom application check if CertificationGeneral not found
-        if (!$application) {
+        if (in_array($category, $customCategories, true)) {
             $application = $this->getNormalizedCustomApplication($id, $category);
         }
 
-        if (!$application) {
+        $isLabCategoryFromUrl = in_array($category, $labCategories, true);
+        $labApplication = null;
+
+        if (! $application) {
+            // Primary flow: route id represents certification_generals.id
+            $application = CertificationGeneral::with(['applicationStatus', 'labApplication'])->find($id);
+
+            // Backward compatibility: old links may pass application_for_labs.id
+            if (! $application && $isLabCategoryFromUrl) {
+                try {
+                    $labById = ApplicationForLab::with('certificationGeneral.applicationStatus')->findOrFail($id);
+                    $application = $labById->certificationGeneral;
+                    $labApplication = $labById;
+                } catch (\Exception $e) {
+                    $application = null;
+                }
+            }
+        }
+
+        $form = ApplicationForm::where('application_name', $category)
+            ->orWhere('slug', Str::slug($category))
+            ->first();
+
+        if (! $application) {
             abort(404);
         }
 
@@ -329,7 +332,70 @@ class ApplicationController extends Controller
             $data['documents'] = $this->getCustomApplicationDocuments($id, $category);
         }
 
+        $customDetails = null;
+        if (! ($application instanceof CertificationGeneral)) {
+            if ($category === 'Halal Certification Bodies') {
+                $customDetails = [
+                    'basic' => DB::table('hcb_basic_information')->where('application_id', $id)->first(),
+                    'sub_offices' => DB::table('hcb_sub_offices')->where('application_id', $id)->get(),
+                    'about' => DB::table('hcb_about_hcb')->where('application_id', $id)->first(),
+                    'chief_executives' => DB::table('hcb_chief_executives')->where('application_id', $id)->get(),
+                    'shariah_experts' => DB::table('hcb_shariah_experts')->where('application_id', $id)->get(),
+                    'qmr' => DB::table('hcb_quality_management_representatives')->where('application_id', $id)->get(),
+                    'management_members' => DB::table('hcb_management_members')->where('application_id', $id)->get(),
+                    'permanent_auditors' => DB::table('hcb_permanent_auditors')->where('application_id', $id)->get(),
+                    'external_auditors' => DB::table('hcb_external_auditors')->where('application_id', $id)->get(),
+                    'scopes' => DB::table('hcb_scopes')->where('application_id', $id)->get(),
+                    'quality_system' => DB::table('hcb_quality_system')->where('application_id', $id)->get(),
+                    'non_compliances' => DB::table('hcb_non_compliances')->where('application_id', $id)->get(),
+                    'other_approvals' => DB::table('hcb_other_approvals')->where('application_id', $id)->get(),
+                    'declaration' => DB::table('hcb_declarations')->where('application_id', $id)->first(),
+                ];
+            } elseif ($category === 'Inspection Bodies') {
+                $customDetails = [
+                    'org' => DB::table('inspection_body_organizations')->where('application_id', $id)->first(),
+                    'staff' => DB::table('inspection_body_staff')->where('application_id', $id)->get(),
+                    'inspectors' => DB::table('inspection_body_inspectors')->where('application_id', $id)->get(),
+                    'freelance_inspectors' => DB::table('inspection_body_freelance_inspectors')->where('application_id', $id)->get(),
+                    'scopes' => DB::table('inspection_body_scopes')->where('application_id', $id)->get(),
+                    'equipment' => DB::table('inspection_body_equipment')->where('application_id', $id)->get(),
+                    'declaration' => DB::table('inspection_body_declarations')->where('application_id', $id)->first(),
+                ];
+            } elseif ($category === 'Medical Laboratories') {
+                $customDetails = [
+                    'org' => DB::table('mlab_step1_organisation')->where('mlab_application_id', $id)->first(),
+                    'technical_management' => DB::table('mlab_technical_management')->where('mlab_application_id', $id)->get(),
+                    'quality_manager' => DB::table('mlab_quality_manager')->where('mlab_application_id', $id)->get(),
+                    'lab_staff' => DB::table('mlab_lab_staff')->where('mlab_application_id', $id)->get(),
+                    'scopes' => DB::table('mlab_scope_tests')->where('mlab_application_id', $id)->get(),
+                    'equipment' => DB::table('mlab_equipment')->where('mlab_application_id', $id)->get(),
+                    'reference_materials' => DB::table('mlab_reference_materials')->where('mlab_application_id', $id)->get(),
+                    'proficiency_testing' => DB::table('mlab_proficiency_testing')->where('mlab_application_id', $id)->get(),
+                    'calibration_system' => DB::table('mlab_calibration_system')->where('mlab_application_id', $id)->first(),
+                    'iso_compliance' => DB::table('mlab_iso_compliance')->where('mlab_application_id', $id)->first(),
+                    'other_approvals' => DB::table('mlab_other_approvals')->where('mlab_application_id', $id)->get(),
+                    'declaration' => DB::table('mlab_declarations')->where('mlab_application_id', $id)->first(),
+                ];
+            } elseif ($category === 'Certification Bodies') {
+                $customDetails = [
+                    'contact' => DB::table('cb_contacts')->where('application_id', $id)->first(),
+                    'parent' => DB::table('cb_parent_organizations')->where('application_id', $id)->first(),
+                    'invoice' => DB::table('cb_invoice_addresses')->where('application_id', $id)->first(),
+                    'authorized' => DB::table('cb_authorized_persons')->where('application_id', $id)->get(),
+                    'sub_offices' => DB::table('cb_sub_offices')->where('application_id', $id)->get(),
+                    'permanent_auditors' => DB::table('cb_permanent_auditors')->where('application_id', $id)->get(),
+                    'freelance_auditors' => DB::table('cb_freelance_auditors')->where('application_id', $id)->get(),
+                    'staff_roles' => DB::table('cb_staff_roles')->where('application_id', $id)->get(),
+                    'requested_scopes' => DB::table('cb_requested_scopes')->where('application_id', $id)->get(),
+                    'other_approvals' => DB::table('cb_other_approvals')->where('application_id', $id)->get(),
+                    'non_compliance' => DB::table('cb_non_compliance')->where('application_id', $id)->get(),
+                    'declaration' => DB::table('cb_declarations')->where('application_id', $id)->first(),
+                ];
+            }
+        }
+
         $general = $application;
+        // dd($labApplication);
 
         return view('admin.application.certification.show', compact(
             'application',
@@ -339,7 +405,8 @@ class ApplicationController extends Controller
             'user',
             'category',
             'scopes',
-            'form'
+            'form',
+            'customDetails'
         ));
         // return view('admin.application.show', compact('application', 'certification', 'medical', 'inspection', 'halal', 'proficiency', 'product', 'personnel', 'scheme_name', 'document', 'user', 'messages', 'schemes'));
     }
@@ -347,7 +414,7 @@ class ApplicationController extends Controller
     private function getNormalizedCustomApplication($id, $category)
     {
         if ($category === 'Certification Bodies') {
-            $item = \DB::table('cb_applications')
+            $item = DB::table('cb_applications')
                 ->leftJoin('cb_contacts', 'cb_applications.id', '=', 'cb_contacts.application_id')
                 ->select(
                     'cb_applications.*',
@@ -373,8 +440,8 @@ class ApplicationController extends Controller
                     'status' => $item->status,
                     'application' => $item->application_type ?? 'New Application',
                     'accreditation_status' => 'Not Accredited',
-                    'created_at' => $item->created_at ? \Carbon\Carbon::parse($item->created_at) : null,
-                    'updated_at' => $item->updated_at ? \Carbon\Carbon::parse($item->updated_at) : null,
+                    'created_at' => $item->created_at ? Carbon::parse($item->created_at) : null,
+                    'updated_at' => $item->updated_at ? Carbon::parse($item->updated_at) : null,
                     'scheme' => 'Certification Bodies',
                     'ntn_ftn' => 'N/A',
                     'website' => 'N/A',
@@ -384,7 +451,7 @@ class ApplicationController extends Controller
                 ];
             }
         } elseif ($category === 'Inspection Bodies') {
-            $item = \DB::table('inspection_body_applications')
+            $item = DB::table('inspection_body_applications')
                 ->leftJoin('inspection_body_organizations', 'inspection_body_applications.id', '=', 'inspection_body_organizations.application_id')
                 ->select(
                     'inspection_body_applications.*',
@@ -410,8 +477,8 @@ class ApplicationController extends Controller
                     'status' => $item->status,
                     'application' => $item->application_type ?? 'New Application',
                     'accreditation_status' => 'Not Accredited',
-                    'created_at' => $item->created_at ? \Carbon\Carbon::parse($item->created_at) : null,
-                    'updated_at' => $item->updated_at ? \Carbon\Carbon::parse($item->updated_at) : null,
+                    'created_at' => $item->created_at ? Carbon::parse($item->created_at) : null,
+                    'updated_at' => $item->updated_at ? Carbon::parse($item->updated_at) : null,
                     'scheme' => 'Inspection Bodies',
                     'ntn_ftn' => 'N/A',
                     'website' => 'N/A',
@@ -421,7 +488,7 @@ class ApplicationController extends Controller
                 ];
             }
         } elseif ($category === 'Halal Certification Bodies') {
-            $item = \DB::table('hcb_applications')
+            $item = DB::table('hcb_applications')
                 ->leftJoin('hcb_basic_information', 'hcb_applications.id', '=', 'hcb_basic_information.application_id')
                 ->select(
                     'hcb_applications.*',
@@ -447,8 +514,8 @@ class ApplicationController extends Controller
                     'status' => $item->status,
                     'application' => $item->application_type ?? 'New Application',
                     'accreditation_status' => 'Not Accredited',
-                    'created_at' => $item->created_at ? \Carbon\Carbon::parse($item->created_at) : null,
-                    'updated_at' => $item->updated_at ? \Carbon\Carbon::parse($item->updated_at) : null,
+                    'created_at' => $item->created_at ? Carbon::parse($item->created_at) : null,
+                    'updated_at' => $item->updated_at ? Carbon::parse($item->updated_at) : null,
                     'scheme' => 'Halal Certification Bodies',
                     'ntn_ftn' => 'N/A',
                     'website' => 'N/A',
@@ -458,7 +525,7 @@ class ApplicationController extends Controller
                 ];
             }
         } elseif ($category === 'Medical Laboratories') {
-            $item = \DB::table('mlab_applications')
+            $item = DB::table('mlab_applications')
                 ->leftJoin('mlab_step1_organisation', 'mlab_applications.id', '=', 'mlab_step1_organisation.mlab_application_id')
                 ->select(
                     'mlab_applications.*',
@@ -484,8 +551,8 @@ class ApplicationController extends Controller
                     'status' => $item->status,
                     'application' => $item->application_type ?? 'New Application',
                     'accreditation_status' => 'Not Accredited',
-                    'created_at' => $item->created_at ? \Carbon\Carbon::parse($item->created_at) : null,
-                    'updated_at' => $item->updated_at ? \Carbon\Carbon::parse($item->updated_at) : null,
+                    'created_at' => $item->created_at ? Carbon::parse($item->created_at) : null,
+                    'updated_at' => $item->updated_at ? Carbon::parse($item->updated_at) : null,
                     'scheme' => 'Medical Laboratories',
                     'ntn_ftn' => 'N/A',
                     'website' => 'N/A',
@@ -495,6 +562,7 @@ class ApplicationController extends Controller
                 ];
             }
         }
+
         return null;
     }
 
@@ -504,14 +572,14 @@ class ApplicationController extends Controller
             'Certification Bodies' => 'cb_documents',
             'Inspection Bodies' => 'inspection_body_documents',
             'Halal Certification Bodies' => 'hcb_documents',
-            'Medical Laboratories' => 'mlab_documents'
+            'Medical Laboratories' => 'mlab_documents',
         ];
 
         if (isset($tableMap[$category])) {
             $table = $tableMap[$category];
-            if (\Schema::hasTable($table)) {
+            if (Schema::hasTable($table)) {
                 $appIdCol = $category === 'Medical Laboratories' ? 'mlab_application_id' : 'application_id';
-                $cols = \Schema::getColumnListing($table);
+                $cols = Schema::getColumnListing($table);
                 $fileCol = in_array('upload_doc', $cols) ? 'upload_doc' : (in_array('document_path', $cols) ? 'document_path' : (in_array('file_path', $cols) ? 'file_path' : null));
                 $nameCol = in_array('name', $cols) ? 'name' : (in_array('document_name', $cols) ? 'document_name' : null);
 
@@ -520,24 +588,25 @@ class ApplicationController extends Controller
                     if ($nameCol) {
                         $selectCols[] = "$table.$nameCol as name";
                     } else {
-                        $selectCols[] = \DB::raw("'$table Document' as name");
+                        $selectCols[] = DB::raw("'$table Document' as name");
                     }
                     $selectCols[] = "$table.$fileCol as upload_doc";
 
-                    return \DB::table($table)
+                    return DB::table($table)
                         ->where($appIdCol, $id)
                         ->select($selectCols)
                         ->get()
-                        ->map(function($doc) {
-                            $doc->created_at = $doc->created_at ? \Carbon\Carbon::parse($doc->created_at) : null;
+                        ->map(function ($doc) {
+                            $doc->created_at = $doc->created_at ? Carbon::parse($doc->created_at) : null;
+
                             return $doc;
                         });
                 }
             }
         }
+
         return collect();
     }
-
 
     public function applicationUpdate(Request $request, $id)
     {
@@ -623,7 +692,6 @@ class ApplicationController extends Controller
         return to_route('application.index')->with('success', 'Application Deleted Successfully');
     }
 
-
     public function categoryFilter(Request $request, $category)
     {
         $schemes = Scheme::all();
@@ -669,18 +737,23 @@ class ApplicationController extends Controller
 
                     return true;
                 }
+
             );
+            // dd($labApplications);
         } else {
             $generalApplications = CertificationGeneral::with([
                 'latestTransfers',
                 'declaration' => function ($query) {
                     $query->where('status', 'submited');
-                }
+                },
+
             ])
                 ->get()
                 ->filter(function ($certification) use ($userRole, $application, $categoryFilter, &$pendingCount) {
                     $transfer = $certification->latestTransfers;
-                    if (!$transfer) return false;
+                    if (! $transfer) {
+                        return false;
+                    }
 
                     $hasAccess = false;
 
@@ -713,7 +786,7 @@ class ApplicationController extends Controller
                 ->get()
                 ->filter(function ($lab) use ($userRole, $application, $categoryFilter) {
                     $general = $lab->certificationGeneral;
-                    if (!$general || !$general->latestTransfers) {
+                    if (! $general || ! $general->latestTransfers) {
                         return false;
                     }
 
@@ -726,7 +799,7 @@ class ApplicationController extends Controller
                         $hasAccess = $transfer->to_role == $userRole || $transfer->from_role == $userRole;
                     }
 
-                    if (!$hasAccess) {
+                    if (! $hasAccess) {
                         return false;
                     }
 
@@ -756,7 +829,7 @@ class ApplicationController extends Controller
                         'address' => 'cb_contacts.address',
                         'telephone' => 'cb_contacts.telephone',
                         'email' => 'cb_contacts.email',
-                    ]
+                    ],
                 ],
                 [
                     'table' => 'inspection_body_applications',
@@ -768,7 +841,7 @@ class ApplicationController extends Controller
                         'address' => 'inspection_body_organizations.address',
                         'telephone' => 'inspection_body_organizations.telephone',
                         'email' => 'inspection_body_organizations.contact_email',
-                    ]
+                    ],
                 ],
                 [
                     'table' => 'hcb_applications',
@@ -780,7 +853,7 @@ class ApplicationController extends Controller
                         'address' => 'hcb_basic_information.address',
                         'telephone' => 'hcb_basic_information.telephone',
                         'email' => 'hcb_basic_information.contact_email',
-                    ]
+                    ],
                 ],
                 [
                     'table' => 'mlab_applications',
@@ -792,8 +865,8 @@ class ApplicationController extends Controller
                         'address' => 'mlab_step1_organisation.contact_address',
                         'telephone' => 'mlab_step1_organisation.contact_tel',
                         'email' => 'mlab_step1_organisation.contact_email',
-                    ]
-                ]
+                    ],
+                ],
             ];
 
             foreach ($customTables as $ct) {
@@ -807,30 +880,30 @@ class ApplicationController extends Controller
                 }
 
                 if ($shouldFetch) {
-                    if (\Schema::hasTable($ct['table']) && \Schema::hasTable($ct['join_table'])) {
-                        $query = \DB::table($ct['table'])
-                            ->leftJoin($ct['join_table'], $ct['table'] . '.id', '=', $ct['join_table'] . '.' . $ct['join_key']);
+                    if (Schema::hasTable($ct['table']) && Schema::hasTable($ct['join_table'])) {
+                        $query = DB::table($ct['table'])
+                            ->leftJoin($ct['join_table'], $ct['table'].'.id', '=', $ct['join_table'].'.'.$ct['join_key']);
 
                         if ($category === 'Pending') {
-                            $query->whereIn(\DB::raw('lower(' . $ct['table'] . '.status)'), ['pending', 'submitted', 'submited']);
+                            $query->whereIn(DB::raw('lower('.$ct['table'].'.status)'), ['pending', 'submitted', 'submited']);
                         }
 
                         if ($application && $application !== 'All Application') {
-                            $query->where($ct['table'] . '.application_type', $application);
+                            $query->where($ct['table'].'.application_type', $application);
                         }
 
                         $results = $query->select(
-                            $ct['table'] . '.id',
-                            $ct['table'] . '.status',
-                            $ct['table'] . '.created_at',
-                            $ct['fields']['cab_name'] . ' as cab_name',
-                            $ct['fields']['address'] . ' as address',
-                            $ct['fields']['telephone'] . ' as telephone',
-                            $ct['fields']['email'] . ' as email'
+                            $ct['table'].'.id',
+                            $ct['table'].'.status',
+                            $ct['table'].'.created_at',
+                            $ct['fields']['cab_name'].' as cab_name',
+                            $ct['fields']['address'].' as address',
+                            $ct['fields']['telephone'].' as telephone',
+                            $ct['fields']['email'].' as email'
                         )->get();
 
                         foreach ($results as $item) {
-                            $normalizedCustom->push((object)[
+                            $normalizedCustom->push((object) [
                                 'id' => $item->id,
                                 'detail_id' => $item->id,
                                 'source_type' => $ct['table'],
@@ -839,7 +912,7 @@ class ApplicationController extends Controller
                                 'telephone' => $item->telephone ?: 'N/A',
                                 'email' => $item->email ?: 'N/A',
                                 'city' => 'N/A',
-                                'created_at' => $item->created_at ? \Carbon\Carbon::parse($item->created_at) : null,
+                                'created_at' => $item->created_at ? Carbon::parse($item->created_at) : null,
                                 'category' => $ct['category_name'],
                             ]);
                         }
@@ -886,10 +959,10 @@ class ApplicationController extends Controller
         });
 
         $certifications = $normalizedGenerals->merge($normalizedLabs)->merge($normalizedCustom)->sortByDesc('created_at')->values();
+        // dd($certifications);
 
         return view('admin.application.index', compact('certifications', 'schemes', 'user', 'pendingCount'));
     }
-
 
     public function transferFile($id)
     {
@@ -908,7 +981,7 @@ class ApplicationController extends Controller
 
     public function getDepartmentsByRole($roleName)
     {
-        $departments = \App\Models\UserAccount::where('role_id', $roleName)
+        $departments = UserAccount::where('role_id', $roleName)
             ->whereNotNull('department')
             ->get(['id', 'department']) // Get both id and department
             ->unique('department')      // Unique by department name
@@ -918,17 +991,15 @@ class ApplicationController extends Controller
         if ($departments->count()) {
             return response()->json([
                 'success' => true,
-                'departments' => $departments
+                'departments' => $departments,
             ]);
         }
 
         return response()->json([
             'success' => false,
-            'departments' => []
+            'departments' => [],
         ]);
     }
-
-
 
     public function transferFileTo(Request $request, $id)
     {
@@ -962,10 +1033,8 @@ class ApplicationController extends Controller
         $general->assigned_role = $request->role;
         $general->save();
 
-        return redirect()->back()->with('success', 'Application has been ' . ($request->action_type === 'transfer' ? 'transferred' : 'marked') . ' successfully.');
+        return redirect()->back()->with('success', 'Application has been '.($request->action_type === 'transfer' ? 'transferred' : 'marked').' successfully.');
     }
-
-
 
     public function messageToCab(Request $request)
     {
@@ -986,7 +1055,6 @@ class ApplicationController extends Controller
             'date' => date('d-m-Y'),
         ]);
 
-
         Mail::send('admin.mail.message_to_cab', ['data' => $message], function ($mail) use ($request) {
             $mail->to($request->cc_email)
                 ->subject($request->message_type);
@@ -994,7 +1062,6 @@ class ApplicationController extends Controller
 
         return redirect()->back()->with('success', 'Message Send Successfully');
     }
-
 
     public function cabTrackRecord(Request $request)
     {
@@ -1009,7 +1076,6 @@ class ApplicationController extends Controller
         $filteredApplications = $applications->filter(function ($item) {
             return $item->latestTransfers !== null;
         });
-
 
         $mergedApplications = $mergedApplications->merge(
             $filteredApplications->map(function ($item) {
@@ -1032,21 +1098,18 @@ class ApplicationController extends Controller
             })
         );
 
-
         //  dd($mergedApplications);
         return view('admin.application.tab_files.track_record', compact('mergedApplications', 'schemes', 'user', 'pendingCount'));
     }
 
-
     public function applicationApprovedStatus(Request $request, $id)
     {
-        //dd($id);
+        // dd($id);
         // dd($request->all());
 
         $general = CertificationGeneral::find($id); // directly fetch by ID
         $general->status = $request->status;
         $general->save();
-
 
         //         $ApplicationStatus = ApplicationStatus::where('certification_general_id', $id)->first();
         //  // directly fetch by ID
@@ -1057,9 +1120,9 @@ class ApplicationController extends Controller
 
         $ApplicationStatus = ApplicationStatus::where('certification_general_id', $id)->first();
 
-        if (!$ApplicationStatus) {
+        if (! $ApplicationStatus) {
             // Create new record
-            $ApplicationStatus = new ApplicationStatus();
+            $ApplicationStatus = new ApplicationStatus;
             $ApplicationStatus->certification_general_id = $id;
             $ApplicationStatus->status = $request->status;
             $ApplicationStatus->message = $request->message;
@@ -1072,14 +1135,77 @@ class ApplicationController extends Controller
             $ApplicationStatus->save();
         }
 
-
-
         // $applicationStatus = $request->only((new ApplicationStatus)->getFillable());
         // $applicationStatus['user_account_id'] = auth()->user()->id;
         // $applicationStatus['certification_general_id'] = $request->certification_general_id;
         // $application = ApplicationStatus::create($applicationStatus);
 
-
         return redirect()->back()->with('success', 'Application Status Change Successfully');
+    }
+
+    /**
+     * View a submitted Halal Certification Bodies application step-by-step.
+     */
+    public function viewSubmitedHcbApplication($id)
+    {
+        // Fetch Master Application
+        $application = DB::table('hcb_applications')->where('id', $id)->first();
+        if (! $application) {
+            abort(404, 'HCB Application not found.');
+        }
+
+        // Step 1: Basic info & sub-offices
+        $basicInfo = DB::table('hcb_basic_information')->where('application_id', $id)->first();
+        $subOffices = DB::table('hcb_sub_offices')->where('application_id', $id)->get();
+
+        // Step 2: About HCB (parent org, invoice, ownership, consultant)
+        $aboutHcb = DB::table('hcb_about_hcb')->where('application_id', $id)->first();
+
+        // Step 3: Staff tables
+        $chiefExecs = DB::table('hcb_chief_executives')->where('application_id', $id)->get();
+        $shariahExperts = DB::table('hcb_shariah_experts')->where('application_id', $id)->get();
+        $qualityReps = DB::table('hcb_quality_management_representatives')->where('application_id', $id)->get();
+        $mgmtMembers = DB::table('hcb_management_members')->where('application_id', $id)->get();
+        $permAuditors = DB::table('hcb_permanent_auditors')->where('application_id', $id)->get();
+        $extAuditors = DB::table('hcb_external_auditors')->where('application_id', $id)->get();
+
+        // Step 4: Scope of Halal Certification
+        $scopes = DB::table('hcb_scopes')->where('application_id', $id)->get();
+
+        // Step 5: Quality System
+        $qsAnswers = DB::table('hcb_quality_system')->where('application_id', $id)->get()->keyBy('question_code');
+        $nonCompliances = DB::table('hcb_non_compliances')->where('application_id', $id)->get();
+
+        // Step 6: Other Approvals
+        $otherApprovals = DB::table('hcb_other_approvals')->where('application_id', $id)->get();
+
+        // Step 7: Declarations
+        $declaration = DB::table('hcb_declarations')->where('application_id', $id)->first();
+
+        // Load Form Schema for dynamic labels (slug = 'halal-certification-bodies')
+        $form = DB::table('application_forms')
+            ->where('slug', 'halal-certification-bodies')
+            ->orWhere('application_name', 'like', '%Halal%')
+            ->first();
+        $formSchema = $form ? json_decode($form->form_schema, true) : null;
+
+        return view('admin.application.halal_view_submited', compact(
+            'application',
+            'basicInfo',
+            'subOffices',
+            'aboutHcb',
+            'chiefExecs',
+            'shariahExperts',
+            'qualityReps',
+            'mgmtMembers',
+            'permAuditors',
+            'extAuditors',
+            'scopes',
+            'qsAnswers',
+            'nonCompliances',
+            'otherApprovals',
+            'declaration',
+            'formSchema'
+        ));
     }
 }

@@ -29,14 +29,18 @@
 @endsection
 
 @php
-    function pnacValue($value) { return filled($value) ? e($value) : '—'; }
-    function pnacStatusClass($value) {
-        if (in_array($value, ['Approved', 'Accredited'])) return 'badge-success';
-        if ($value === 'Pending') return 'badge-warning';
-        if (in_array($value, ['Not Approved', 'Not Accredited'])) return 'badge-danger';
-        if ($value === 'New Application') return 'badge-info';
-        if ($value === 'Renewal Application') return 'badge-secondary';
-        return 'badge-secondary';
+    if (!function_exists('pnacValue')) {
+        function pnacValue($value) { return filled($value) ? e($value) : '—'; }
+    }
+    if (!function_exists('pnacStatusClass')) {
+        function pnacStatusClass($value) {
+            if (in_array($value, ['Approved', 'Accredited'])) return 'badge-success';
+            if ($value === 'Pending') return 'badge-warning';
+            if (in_array($value, ['Not Approved', 'Not Accredited'])) return 'badge-danger';
+            if ($value === 'New Application') return 'badge-info';
+            if ($value === 'Renewal Application') return 'badge-secondary';
+            return 'badge-secondary';
+        }
     }
     $lab = $labApplication ?? null;
     $has = fn($v) => filled($v);
@@ -152,8 +156,11 @@
         </div>
 
         <div id="printRoot">
-            @if(!$formSchema || $findSectionIndex(['basic', 'laboratory information'], -1) !== -1)
-            <div class="pnac-section-card card">
+            @if($customDetails && in_array($category, ['Halal Certification Bodies', 'Inspection Bodies', 'Medical Laboratories', 'Certification Bodies'], true))
+                @include('admin.application.certification.partials.custom_schemes_detail')
+            @else
+                @if(!$formSchema || $findSectionIndex(['basic', 'laboratory information'], -1) !== -1)
+                <div class="pnac-section-card card">
                 <div class="pnac-section-header"><h5>{{ $getSectionTitle($basicInfoIndex, 'Basic Application / Laboratory Information') }}</h5><small>Common application details</small></div>
                 @php 
                     $basicLabelEmail = $getFieldLabel($basicInfoIndex, 4, 'Email');
@@ -498,6 +505,7 @@
                     @if(count($step7))<div class="pnac-detail-grid">@foreach($step7 as $label=>$value)<div class="pnac-detail-item"><span class="pnac-detail-label">{{ $label }}</span><div class="pnac-detail-value">{{ pnacValue($value) }}</div></div>@endforeach</div>@else<div class="pnac-empty-state">No data has been provided for this section.</div>@endif
                 @else <div class="pnac-empty-state">No data has been provided for this section.</div> @endif
             </div>
+            @endif
             @endif
         </div>
     </div></section>
